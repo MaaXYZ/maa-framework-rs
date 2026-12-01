@@ -12,7 +12,8 @@
 //! - [`MaaRectBuffer`] - Rectangle coordinates
 
 use std::ffi::CString;
-
+use std::marker::PhantomData;
+use std::ops::Deref;
 use std::ptr::NonNull;
 use std::slice;
 use std::str;
@@ -50,9 +51,14 @@ macro_rules! impl_buffer_lifecycle {
                 }
             }
 
-            /// Create from an existing handle safely (checks for null).
+            /// Create a non-owning view from an existing handle.
             /// Returns `None` if handle is null.
-            pub fn from_handle(handle: *mut $sys_type) -> Option<Self> {
+            ///
+            /// # Safety
+            ///
+            /// A non-null `handle` must point to a live buffer that outlives the
+            /// returned value.
+            pub unsafe fn from_handle(handle: *mut $sys_type) -> Option<Self> {
                 NonNull::new(handle).map(|ptr| Self {
                     handle: ptr,
                     own: false,
@@ -279,6 +285,9 @@ impl MaaImageBuffer {
     }
 
     /// Set the image from raw BGR data.
+    ///
+    /// `img_type` is an OpenCV type such as `CV_8UC3` (16). Fails if `data` is
+    /// shorter than `width * height` pixels of that type.
     pub fn set_raw_data(
         &mut self,
         data: &[u8],
@@ -286,6 +295,15 @@ impl MaaImageBuffer {
         height: i32,
         img_type: i32,
     ) -> MaaResult<()> {
+        let required = raw_image_size(width, height, img_type).ok_or_else(|| {
+            MaaError::InvalidArgument(format!("invalid image size {width}x{height}"))
+        })?;
+        if data.len() < required {
+            return Err(MaaError::InvalidArgument(format!(
+                "raw image data has {} bytes, {required} required",
+                data.len()
+            )));
+        }
         let ret = unsafe {
             sys::MaaImageBufferSetRawData(
                 self.handle.as_ptr(),
@@ -358,6 +376,36 @@ impl MaaImageBuffer {
     }
 }
 
+fn raw_image_size(width: i32, height: i32, img_type: i32) -> Option<usize> {
+    if width <= 0 || height <= 0 {
+        return None;
+    }
+    const DEPTH_BYTES: [usize; 8] = [1, 1, 2, 2, 4, 4, 8, 2];
+    // OpenCV packs the depth into the low 3 bits and `channels - 1` into the next 9.
+    let mat_type = (img_type & 0xFFF) as usize;
+    let pixel = DEPTH_BYTES[mat_type & 7] * ((mat_type >> 3) + 1);
+    (width as usize)
+        .checked_mul(height as usize)?
+        .checked_mul(pixel)
+}
+
+/// A read-only view of an image stored in a [`MaaImageListBuffer`].
+///
+/// The view borrows the list, so the list cannot be modified or dropped while it is alive.
+#[derive(Debug)]
+pub struct MaaImageBufferRef<'a> {
+    inner: MaaImageBuffer,
+    _list: PhantomData<&'a MaaImageListBuffer>,
+}
+
+impl Deref for MaaImageBufferRef<'_> {
+    type Target = MaaImageBuffer;
+
+    fn deref(&self) -> &MaaImageBuffer {
+        &self.inner
+    }
+}
+
 /// A list buffer for storing multiple images.
 ///
 /// Provides indexed access and iteration over a collection of [`MaaImageBuffer`]s.
@@ -385,22 +433,23 @@ impl MaaImageListBuffer {
     }
 
     /// Get image at index. Returns None if index out of bounds.
-    /// Note: The returned buffer is a view into this list (non-owning).
-    pub fn at(&self, index: usize) -> Option<MaaImageBuffer> {
-        unsafe {
-            let ptr = sys::MaaImageListBufferAt(self.handle.as_ptr(), index as u64);
-            MaaImageBuffer::from_handle(ptr as *mut sys::MaaImageBuffer)
-        }
+    pub fn at(&self, index: usize) -> Option<MaaImageBufferRef<'_>> {
+        let ptr = unsafe { sys::MaaImageListBufferAt(self.handle.as_ptr(), index as u64) };
+        let inner = unsafe { MaaImageBuffer::from_handle(ptr as *mut sys::MaaImageBuffer) }?;
+        Some(MaaImageBufferRef {
+            inner,
+            _list: PhantomData,
+        })
     }
 
-    /// Appends an image to the end of the list.
-    pub fn append(&self, image: &MaaImageBuffer) -> MaaResult<()> {
+    /// Appends a copy of an image to the end of the list.
+    pub fn append(&mut self, image: &MaaImageBuffer) -> MaaResult<()> {
         let ret = unsafe { sys::MaaImageListBufferAppend(self.handle.as_ptr(), image.as_ptr()) };
         crate::common::check_bool(ret)
     }
 
     /// Set the content of this list, replacing existing content.
-    pub fn set(&self, data: &[&MaaImageBuffer]) -> MaaResult<()> {
+    pub fn set(&mut self, data: &[&MaaImageBuffer]) -> MaaResult<()> {
         self.clear()?;
         for img in data {
             self.append(img)?;
@@ -409,24 +458,24 @@ impl MaaImageListBuffer {
     }
 
     /// Removes the image at the specified index.
-    pub fn remove(&self, index: usize) -> MaaResult<()> {
+    pub fn remove(&mut self, index: usize) -> MaaResult<()> {
         let ret = unsafe { sys::MaaImageListBufferRemove(self.handle.as_ptr(), index as u64) };
         crate::common::check_bool(ret)
     }
 
     /// Removes all images from the list.
-    pub fn clear(&self) -> MaaResult<()> {
+    pub fn clear(&mut self) -> MaaResult<()> {
         let ret = unsafe { sys::MaaImageListBufferClear(self.handle.as_ptr()) };
         crate::common::check_bool(ret)
     }
 
-    /// Get all images as a vector of `MaaImageBuffer` handles.
-    pub fn to_vec(&self) -> Vec<MaaImageBuffer> {
-        (0..self.len()).filter_map(|i| self.at(i)).collect()
+    /// Get views of all images in the list.
+    pub fn to_vec(&self) -> Vec<MaaImageBufferRef<'_>> {
+        self.iter().collect()
     }
 
     /// Get an iterator over the images in the list.
-    pub fn iter(&self) -> impl Iterator<Item = MaaImageBuffer> + '_ {
+    pub fn iter(&self) -> impl Iterator<Item = MaaImageBufferRef<'_>> + '_ {
         (0..self.len()).filter_map(move |i| self.at(i))
     }
 
@@ -480,7 +529,7 @@ impl MaaStringListBuffer {
     }
 
     /// Appends a string to the end of the list.
-    pub fn append(&self, s: &str) -> MaaResult<()> {
+    pub fn append(&mut self, s: &str) -> MaaResult<()> {
         let mut str_buf = MaaStringBuffer::new()?;
         str_buf.set(s)?;
         let ret = unsafe { sys::MaaStringListBufferAppend(self.handle.as_ptr(), str_buf.as_ptr()) };
@@ -488,7 +537,7 @@ impl MaaStringListBuffer {
     }
 
     /// Set the content of this list, replacing existing content.
-    pub fn set<S: AsRef<str>>(&self, data: &[S]) -> MaaResult<()> {
+    pub fn set<S: AsRef<str>>(&mut self, data: &[S]) -> MaaResult<()> {
         self.clear()?;
         for s in data {
             self.append(s.as_ref())?;
@@ -497,13 +546,13 @@ impl MaaStringListBuffer {
     }
 
     /// Removes the string at the specified index.
-    pub fn remove(&self, index: usize) -> MaaResult<()> {
+    pub fn remove(&mut self, index: usize) -> MaaResult<()> {
         let ret = unsafe { sys::MaaStringListBufferRemove(self.handle.as_ptr(), index as u64) };
         crate::common::check_bool(ret)
     }
 
     /// Removes all strings from the list.
-    pub fn clear(&self) -> MaaResult<()> {
+    pub fn clear(&mut self) -> MaaResult<()> {
         let ret = unsafe { sys::MaaStringListBufferClear(self.handle.as_ptr()) };
         crate::common::check_bool(ret)
     }
@@ -598,3 +647,30 @@ impl From<&MaaRectBuffer> for crate::common::Rect {
         buf.get()
     }
 }
+
+/// ```compile_fail,E0502
+/// let mut list = maa_framework::buffer::MaaStringListBuffer::new().unwrap();
+/// let first = list.iter().next();
+/// list.clear().unwrap();
+/// drop(first);
+/// ```
+///
+/// ```compile_fail,E0502
+/// let mut list = maa_framework::buffer::MaaImageListBuffer::new().unwrap();
+/// let first = list.at(0);
+/// list.clear().unwrap();
+/// drop(first);
+/// ```
+///
+/// ```compile_fail,E0505
+/// let list = maa_framework::buffer::MaaImageListBuffer::new().unwrap();
+/// let first = list.at(0);
+/// drop(list);
+/// drop(first);
+/// ```
+///
+/// ```compile_fail,E0133
+/// let _ = maa_framework::buffer::MaaStringBuffer::from_handle(std::ptr::null_mut());
+/// ```
+#[cfg(doctest)]
+struct BorrowedBufferViews;

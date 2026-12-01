@@ -201,7 +201,7 @@ impl Resource {
     /// * `next_list` - The new list of next nodes
     pub fn override_next(&self, node_name: &str, next_list: &[&str]) -> MaaResult<()> {
         let c_name = CString::new(node_name)?;
-        let list_buf = crate::buffer::MaaStringListBuffer::new()?;
+        let mut list_buf = crate::buffer::MaaStringListBuffer::new()?;
         for item in next_list {
             list_buf.append(item)?;
         }

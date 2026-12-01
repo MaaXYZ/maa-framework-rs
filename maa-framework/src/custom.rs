@@ -226,7 +226,7 @@ pub(crate) unsafe extern "C" fn custom_action_trampoline(
     let param = get_str(custom_action_param);
 
     let rect = if !box_.is_null() {
-        crate::buffer::MaaRectBuffer::from_handle(box_ as *mut sys::MaaRect)
+        unsafe { crate::buffer::MaaRectBuffer::from_handle(box_ as *mut sys::MaaRect) }
             .map(|buf| buf.get())
             .unwrap_or(common::Rect::default())
     } else {
@@ -283,7 +283,8 @@ pub(crate) unsafe extern "C" fn custom_recognition_trampoline(
 
     // Image logic: the pointer passed by C is valid for the duration of the call.
     // We wrap it safely without taking ownership.
-    let img_buf = crate::buffer::MaaImageBuffer::from_handle(image as *mut sys::MaaImageBuffer);
+    let img_buf =
+        unsafe { crate::buffer::MaaImageBuffer::from_handle(image as *mut sys::MaaImageBuffer) };
     if img_buf.is_none() {
         return 0;
     }
@@ -291,7 +292,7 @@ pub(crate) unsafe extern "C" fn custom_recognition_trampoline(
 
     // Rect logic
     let roi_rect = if !roi.is_null() {
-        crate::buffer::MaaRectBuffer::from_handle(roi as *mut sys::MaaRect)
+        unsafe { crate::buffer::MaaRectBuffer::from_handle(roi as *mut sys::MaaRect) }
             .map(|buf| buf.get())
             .unwrap_or(common::Rect::default())
     } else {
@@ -305,13 +306,15 @@ pub(crate) unsafe extern "C" fn custom_recognition_trampoline(
     match result {
         Ok(Some((res_rect, res_detail))) => {
             if !out_box.is_null() {
-                if let Some(mut out_rect_buf) = crate::buffer::MaaRectBuffer::from_handle(out_box) {
+                if let Some(mut out_rect_buf) =
+                    unsafe { crate::buffer::MaaRectBuffer::from_handle(out_box) }
+                {
                     let _ = out_rect_buf.set(&res_rect);
                 }
             }
             if !out_detail.is_null() {
                 if let Some(mut out_str_buf) =
-                    crate::buffer::MaaStringBuffer::from_handle(out_detail)
+                    unsafe { crate::buffer::MaaStringBuffer::from_handle(out_detail) }
                 {
                     let _ = out_str_buf.set(&res_detail);
                 }

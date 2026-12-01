@@ -2197,3 +2197,40 @@ fn test_buffer_api() {
 
     println!("  PASS: buffer API");
 }
+
+#[test]
+fn test_raw_data_length_checked() {
+    let mut buf = maa_framework::buffer::MaaImageBuffer::new().unwrap();
+    assert!(buf.set_raw_data(&[0u8; 11], 2, 2, 16).is_err());
+    assert!(buf.set_raw_data(&[0u8; 12], 2, 2, 18).is_err());
+    assert!(buf.set_raw_data(&[0u8; 12], -2, 2, 16).is_err());
+    assert!(buf.set_raw_data(&[], 0, 0, 16).is_err());
+    buf.set_raw_data(&[0u8; 12], 2, 2, 16).unwrap();
+    buf.set_raw_data(&[0u8; 24], 2, 2, 18).unwrap();
+}
+
+#[test]
+fn test_list_buffers() {
+    use maa_framework::buffer::{MaaImageBuffer, MaaImageListBuffer, MaaStringListBuffer};
+
+    let mut strings = MaaStringListBuffer::new().unwrap();
+    strings.set(&["a", "b", "c"]).unwrap();
+    strings.remove(1).unwrap();
+    strings.append("d").unwrap();
+    assert_eq!(strings.to_vec(), ["a", "c", "d"]);
+    strings.clear().unwrap();
+    assert!(strings.is_empty());
+
+    let mut image = MaaImageBuffer::new().unwrap();
+    image.set(&[7u8; 12], 2, 2).unwrap();
+    let mut images = MaaImageListBuffer::new().unwrap();
+    images.set(&[&image, &image]).unwrap();
+    let first = images.at(0).unwrap();
+    assert_eq!(first.raw_data(), Some(&[7u8; 12][..]));
+    assert_eq!(images.to_vec().len(), 2);
+    drop(first);
+    images.remove(0).unwrap();
+    assert_eq!(images.len(), 1);
+    images.clear().unwrap();
+    assert!(images.is_empty());
+}

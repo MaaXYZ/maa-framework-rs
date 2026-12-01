@@ -248,7 +248,7 @@ impl Context {
     /// * `Ok(false)` if the operation failed.
     pub fn override_next(&self, node_name: &str, next_list: &[&str]) -> MaaResult<bool> {
         let c_name = CString::new(node_name)?;
-        let list_buf = crate::buffer::MaaStringListBuffer::new()?;
+        let mut list_buf = crate::buffer::MaaStringListBuffer::new()?;
         list_buf.set(next_list)?;
 
         let ret = unsafe {
