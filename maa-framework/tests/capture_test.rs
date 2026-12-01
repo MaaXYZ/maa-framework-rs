@@ -231,11 +231,12 @@ fn test_global_capture_options() {
         sys::MaaGlobalOptionEnum_MaaGlobalOption_CaptureConfig,
     ] {
         let size = std::mem::size_of::<u16>() as u64;
+        let value = &mut value as *mut u16 as *mut _;
+        assert!(unsafe { maa_framework::set_global_option(key as i32, value, size) }.is_err());
         assert!(
-            maa_framework::set_global_option(key as i32, &mut value as *mut _ as *mut _, size)
+            unsafe { maa_framework::set_global_option(key as i32, std::ptr::null_mut(), size) }
                 .is_err()
         );
-        assert!(maa_framework::set_global_option(key as i32, std::ptr::null_mut(), size).is_err());
     }
 
     Tasker::set_reco_image_raw(false).unwrap();
