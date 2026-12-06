@@ -55,6 +55,16 @@ impl Default for Target {
     }
 }
 
+/// How to choose a point within an action target rectangle.
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum PointMethod {
+    #[default]
+    Gaussian,
+    Uniform,
+    UniformInset,
+    Center,
+}
+
 /// Anchor configuration.
 ///
 /// Can be:
@@ -506,7 +516,7 @@ pub struct Or {
 /// - Touch actions: `TouchDown`, `TouchMove`, [`TouchUp`]
 /// - Key actions: `ClickKey`, [`LongPressKey`], `KeyDown`, `KeyUp`
 /// - [`InputText`] - Text input
-/// - App control: `StartApp`, `StopApp`
+/// - App control: `StartApp`, `StopApp`, [`BindTarget`]
 /// - [`StopTask`] - Stop current task
 /// - [`Scroll`] - Mouse wheel scroll
 /// - [`Command`] - Execute local command
@@ -529,6 +539,7 @@ pub enum Action {
     KeyDown(SingleKey),
     KeyUp(SingleKey),
     InputText(InputText),
+    BindTarget(BindTarget),
     StartApp(App),
     StopApp(App),
     StopTask(StopTask),
@@ -557,6 +568,9 @@ pub struct Click {
     /// Click target position. Default: recognized position.
     #[serde(default)]
     pub target: Target,
+    /// Point selection within the target rectangle.
+    #[serde(default)]
+    pub target_method: PointMethod,
     /// Offset applied to target.
     #[serde(default)]
     pub target_offset: Rect,
@@ -576,6 +590,9 @@ pub struct LongPress {
     /// Press target position. Default: recognized position.
     #[serde(default)]
     pub target: Target,
+    /// Point selection within the target rectangle.
+    #[serde(default)]
+    pub target_method: PointMethod,
     /// Offset applied to target.
     #[serde(default)]
     pub target_offset: Rect,
@@ -601,6 +618,9 @@ pub struct Swipe {
     /// Swipe start position. Default: recognized position.
     #[serde(default)]
     pub begin: Target,
+    /// Point selection for the swipe start.
+    #[serde(default)]
+    pub begin_method: PointMethod,
     /// Offset applied to begin.
     #[serde(default)]
     pub begin_offset: Rect,
@@ -610,6 +630,9 @@ pub struct Swipe {
         deserialize_with = "scalar_or_vec"
     )]
     pub end: Vec<Target>,
+    /// Point selection for swipe waypoints and the end.
+    #[serde(default)]
+    pub end_method: PointMethod,
     /// Offset(s) applied to end.
     #[serde(default = "default_rect_list_zero", deserialize_with = "scalar_or_vec")]
     pub end_offset: Vec<Rect>,
@@ -651,6 +674,9 @@ pub struct Touch {
     /// Touch target position. Default: recognized position.
     #[serde(default)]
     pub target: Target,
+    /// Point selection within the target rectangle.
+    #[serde(default)]
+    pub target_method: PointMethod,
     /// Offset applied to target.
     #[serde(default)]
     pub target_offset: Rect,
@@ -708,6 +734,31 @@ pub struct InputText {
     pub input_text: String,
 }
 
+/// Select the window or primary display used by a Win32 controller.
+#[derive(Serialize, Deserialize, Debug, Clone)]
+pub struct BindTarget {
+    #[serde(default)]
+    pub win32: Win32Target,
+    /// Wait for a matching window in milliseconds. Zero searches once.
+    #[serde(default = "default_timeout")]
+    pub bind_timeout: i32,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, Default)]
+#[serde(default)]
+pub struct Win32Target {
+    pub method: Win32TargetMethod,
+    pub class_regex: String,
+    pub window_regex: String,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Win32TargetMethod {
+    #[default]
+    Window,
+    Desktop,
+}
+
 /// App control action - for StartApp/StopApp.
 #[derive(Serialize, Deserialize, Debug, Clone)]
 pub struct App {
@@ -723,6 +774,9 @@ pub struct Scroll {
     /// Scroll target position. Default: recognized position.
     #[serde(default)]
     pub target: Target,
+    /// Point selection within the target rectangle.
+    #[serde(default)]
+    pub target_method: PointMethod,
     /// Offset applied to target.
     #[serde(default)]
     pub target_offset: Rect,

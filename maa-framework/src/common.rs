@@ -20,6 +20,7 @@ impl MaaStatus {
     pub const RUNNING: Self = Self(sys::MaaStatusEnum_MaaStatus_Running as i32);
     pub const SUCCEEDED: Self = Self(sys::MaaStatusEnum_MaaStatus_Succeeded as i32);
     pub const FAILED: Self = Self(sys::MaaStatusEnum_MaaStatus_Failed as i32);
+    pub const CANCELLED: Self = Self(sys::MaaStatusEnum_MaaStatus_Cancelled as i32);
 
     /// Check if the operation succeeded.
     pub fn is_success(&self) -> bool {
@@ -41,9 +42,14 @@ impl MaaStatus {
         *self == Self::FAILED
     }
 
-    /// Check if the operation is done (succeeded or failed).
+    /// Check if the task was cancelled by an external stop.
+    pub fn cancelled(&self) -> bool {
+        *self == Self::CANCELLED
+    }
+
+    /// Check if the operation reached a terminal status.
     pub fn done(&self) -> bool {
-        *self == Self::SUCCEEDED || *self == Self::FAILED
+        matches!(*self, Self::SUCCEEDED | Self::FAILED | Self::CANCELLED)
     }
 
     /// Check if the operation is pending.
@@ -65,6 +71,7 @@ impl fmt::Display for MaaStatus {
             Self::RUNNING => write!(f, "Running"),
             Self::SUCCEEDED => write!(f, "Succeeded"),
             Self::FAILED => write!(f, "Failed"),
+            Self::CANCELLED => write!(f, "Cancelled"),
             _ => write!(f, "Unknown({})", self.0),
         }
     }
@@ -406,6 +413,10 @@ bitflags::bitflags! {
         const NONE = sys::MaaLinuxScreencapMethod_None as u64;
         /// Screencap using the `wlr-screencopy-unstable-v1` protocol.
         const WLR = sys::MaaLinuxScreencapMethod_Wlr as u64;
+        /// Capture using the Wayland `ext-image-copy-capture-v1` protocol.
+        const EXT_IMAGE = sys::MaaLinuxScreencapMethod_ExtImage as u64;
+        /// Capture a Weston output using `weston_capture_v1`.
+        const WESTON = sys::MaaLinuxScreencapMethod_Weston as u64;
         /// Screencap using PipeWire.
         const PIPEWIRE = sys::MaaLinuxScreencapMethod_PipeWire as u64;
     }
@@ -432,9 +443,12 @@ pub struct LinuxControllerConfig {
     pub screencap_method: sys::MaaLinuxScreencapMethod,
     /// Input method. Use [`LinuxInputMethod::bits`] to obtain the value.
     pub input_method: sys::MaaLinuxInputMethod,
-    /// Wayland socket path required by WLR screencap or input.
+    /// Wayland socket for Wlr or ExtImage capture, or Wlr input.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub wlr_socket_path: Option<String>,
+    /// Weston socket path. Relative names resolve under `XDG_RUNTIME_DIR`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub weston_socket_path: Option<String>,
     /// PipeWire socket FD obtained from the ScreenCast portal.
     ///
     /// Only required for PipeWire monitor capture via `xdg-desktop-portal`
@@ -681,6 +695,14 @@ impl ActionDetail {
         serde_json::from_value(self.detail.clone()).ok()
     }
 
+    /// Read the resolved window selector and timeout from a BindTarget action.
+    pub fn as_bind_target_result(&self) -> Option<crate::pipeline::BindTarget> {
+        if self.action != ActionEnum::BindTarget {
+            return None;
+        }
+        serde_json::from_value(self.detail.clone()).ok()
+    }
+
     pub fn as_app_result(&self) -> Option<AppActionResult> {
         serde_json::from_value(self.detail.clone()).ok()
     }
@@ -923,6 +945,7 @@ pub enum ActionEnum {
     KeyDown,
     KeyUp,
     InputText,
+    BindTarget,
     StartApp,
     StopApp,
     StopTask,
@@ -949,6 +972,7 @@ impl From<String> for ActionEnum {
             "KeyDown" => Self::KeyDown,
             "KeyUp" => Self::KeyUp,
             "InputText" => Self::InputText,
+            "BindTarget" => Self::BindTarget,
             "StartApp" => Self::StartApp,
             "StopApp" => Self::StopApp,
             "StopTask" => Self::StopTask,
@@ -977,6 +1001,7 @@ impl From<ActionEnum> for String {
             ActionEnum::KeyDown => "KeyDown".to_string(),
             ActionEnum::KeyUp => "KeyUp".to_string(),
             ActionEnum::InputText => "InputText".to_string(),
+            ActionEnum::BindTarget => "BindTarget".to_string(),
             ActionEnum::StartApp => "StartApp".to_string(),
             ActionEnum::StopApp => "StopApp".to_string(),
             ActionEnum::StopTask => "StopTask".to_string(),
@@ -1005,6 +1030,7 @@ impl ActionEnum {
             Self::KeyDown => "KeyDown",
             Self::KeyUp => "KeyUp",
             Self::InputText => "InputText",
+            Self::BindTarget => "BindTarget",
             Self::StartApp => "StartApp",
             Self::StopApp => "StopApp",
             Self::StopTask => "StopTask",
@@ -1024,6 +1050,7 @@ pub enum NotificationType {
     Starting,
     Succeeded,
     Failed,
+    Cancelled,
     Unknown,
 }
 
@@ -1035,6 +1062,8 @@ impl NotificationType {
             Self::Succeeded
         } else if msg.ends_with(".Failed") {
             Self::Failed
+        } else if msg.ends_with(".Cancelled") {
+            Self::Cancelled
         } else {
             Self::Unknown
         }
@@ -1152,6 +1181,7 @@ mod tests {
             screencap_method: LinuxScreencapMethod::PIPEWIRE.bits(),
             input_method: LinuxInputMethod::UINPUT.bits(),
             wlr_socket_path: None,
+            weston_socket_path: None,
             pw_socket_fd: Some(42),
             pw_node_id: Some(7),
             uinput_screen_width: Some(1920),
@@ -1176,6 +1206,20 @@ mod tests {
                 "use_win32_vk_code": true
             })
         );
+    }
+
+    #[test]
+    fn weston_capture_keeps_its_socket_separate_from_input() {
+        let json = json!({
+            "screencap_method": 8,
+            "input_method": 1,
+            "weston_socket_path": "wayland-1",
+            "wlr_socket_path": "wayland-0"
+        });
+        let config: LinuxControllerConfig = serde_json::from_value(json.clone()).unwrap();
+        assert_eq!(config.screencap_method, LinuxScreencapMethod::WESTON.bits());
+        assert_eq!(LinuxScreencapMethod::EXT_IMAGE.bits(), 2);
+        assert_eq!(serde_json::to_value(config).unwrap(), json);
     }
 
     #[test]

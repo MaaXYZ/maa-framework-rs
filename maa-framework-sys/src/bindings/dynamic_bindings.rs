@@ -57,6 +57,7 @@ pub const MaaLinuxScreencapMethod_None: u32 = 0;
 pub const MaaLinuxScreencapMethod_Wlr: u32 = 1;
 pub const MaaLinuxScreencapMethod_ExtImage: u32 = 2;
 pub const MaaLinuxScreencapMethod_PipeWire: u32 = 4;
+pub const MaaLinuxScreencapMethod_Weston: u32 = 8;
 pub const MaaLinuxInputMethod_None: u32 = 0;
 pub const MaaLinuxInputMethod_Wlr: u32 = 1;
 pub const MaaLinuxInputMethod_UInput: u32 = 2;
@@ -102,6 +103,8 @@ pub const MaaControllerFeature_UseMouseDownAndUpInsteadOfClick: u32 = 1;
 pub const MaaControllerFeature_UseKeyboardDownAndUpInsteadOfClick: u32 = 2;
 #[doc = " Controller does not scale touch points automatically.\n When set, ControllerAgent will skip coordinate scaling for touch operations."]
 pub const MaaControllerFeature_NoScalingTouchPoints: u32 = 4;
+pub const MAA_CUSTOM_CONTROLLER_ABI_VERSION: u32 = 1;
+pub const MAA_CUSTOM_CONTROLLER_PLUGIN_API_VERSION: u32 = 1;
 pub type MaaBool = u8;
 pub type MaaSize = u64;
 pub type MaaId = i64;
@@ -159,6 +162,7 @@ pub const MaaStatusEnum_MaaStatus_Pending: MaaStatusEnum = 1000;
 pub const MaaStatusEnum_MaaStatus_Running: MaaStatusEnum = 2000;
 pub const MaaStatusEnum_MaaStatus_Succeeded: MaaStatusEnum = 3000;
 pub const MaaStatusEnum_MaaStatus_Failed: MaaStatusEnum = 4000;
+pub const MaaStatusEnum_MaaStatus_Cancelled: MaaStatusEnum = 6000;
 pub type MaaStatusEnum = ::std::os::raw::c_uint;
 pub type MaaLoggingLevel = i32;
 pub const MaaLoggingLevelEnum_MaaLoggingLevel_Off: MaaLoggingLevelEnum = 0;
@@ -269,7 +273,7 @@ pub type MaaWin32InputMethod = u64;
 pub type MaaMacOSScreencapMethod = u64;
 #[doc = " @brief macOS input method\n\n Select ONE method only.\n\n | Method          | Description                                    |\n |-----------------|------------------------------------------------|\n | GlobalEvent     | Injects into the global HID event stream via CGEventPost(kCGHIDEventTap), dispatched by the OS to the front window |\n | PostToPid       | Directly send to target process using CGEventPostToPid |"]
 pub type MaaMacOSInputMethod = u64;
-#[doc = " @brief Linux Screencap method\n\n Select ONE method only.\n\n | Method          | Description                                                              |\n |-----------------|--------------------------------------------------------------------------|\n | Wlr             | Screencap using `wlr-screencopy-unstable-v1` protocol                    |\n | PipeWire        | Screencap using PipeWire (portal fd or session-daemon node)              |"]
+#[doc = " @brief Linux Screencap method\n\n Select ONE method only.\n\n | Method          | Description                                                              |\n |-----------------|--------------------------------------------------------------------------|\n | Wlr             | Screencap using `wlr-screencopy-unstable-v1` protocol (deprecated upstream, prefer ExtImage) |\n | ExtImage        | Screencap using `ext-image-copy-capture-v1` protocol                    |\n | PipeWire        | Screencap using PipeWire (portal fd or session-daemon node)              |\n | Weston          | Output capture using the privileged `weston_capture_v1` protocol        |"]
 pub type MaaLinuxScreencapMethod = u64;
 #[doc = " @brief Linux Input method\n\n Select ONE method only.\n\n | Method          | Description                                                                               |\n |-----------------|-------------------------------------------------------------------------------------------|\n | Wlr             | Input using `virtual-keyboard-unstable-v1` and `wlr-virtual-pointer-unstable-v1` protocol |\n | UInput          | Input using `/dev/uinput`                                                                 |\n | Libei           | Input using libei (EIS socket, e.g. the one provided by gamescope)                        |"]
 pub type MaaLinuxInputMethod = u64;
@@ -343,7 +347,7 @@ pub type MaaCustomActionCallback = ::std::option::Option<
 >;
 pub type MaaImageRawData = *mut ::std::os::raw::c_void;
 pub type MaaImageEncodedData = *mut u8;
-#[doc = " @brief The custom controller API.\n\n To create a custom controller, you need to implement this API.\n\n You do not have to implement all the functions in this API. Instead, just implement the\n functions you need. Do note that if an unimplemented function is called, the framework will\n likely crash."]
+#[doc = " @brief The custom controller API.\n\n The frozen MaaCustomControllerCreate layout has connected in the second slot and ends at get_info.\n Versioned tables preserve the order and signatures of this prefix and append optional callbacks at the end.\n Initialize unused slots to NULL."]
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct MaaCustomControllerCallbacks {
@@ -505,6 +509,26 @@ const _: () = {
         [::std::mem::offset_of!(MaaCustomControllerCallbacks, inactive) - 152usize];
     ["Offset of field: MaaCustomControllerCallbacks::get_info"]
         [::std::mem::offset_of!(MaaCustomControllerCallbacks, get_info) - 160usize];
+};
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct MaaCustomControllerPluginInstance {
+    pub callbacks: *const MaaCustomControllerCallbacks,
+    pub callbacks_size: MaaSize,
+    pub controller_arg: *mut ::std::os::raw::c_void,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of MaaCustomControllerPluginInstance"]
+        [::std::mem::size_of::<MaaCustomControllerPluginInstance>() - 24usize];
+    ["Alignment of MaaCustomControllerPluginInstance"]
+        [::std::mem::align_of::<MaaCustomControllerPluginInstance>() - 8usize];
+    ["Offset of field: MaaCustomControllerPluginInstance::callbacks"]
+        [::std::mem::offset_of!(MaaCustomControllerPluginInstance, callbacks) - 0usize];
+    ["Offset of field: MaaCustomControllerPluginInstance::callbacks_size"]
+        [::std::mem::offset_of!(MaaCustomControllerPluginInstance, callbacks_size) - 8usize];
+    ["Offset of field: MaaCustomControllerPluginInstance::controller_arg"]
+        [::std::mem::offset_of!(MaaCustomControllerPluginInstance, controller_arg) - 16usize];
 };
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
@@ -962,6 +986,22 @@ pub struct MaaFramework {
         unsafe extern "C" fn(
             controller: *mut MaaCustomControllerCallbacks,
             controller_arg: *mut ::std::os::raw::c_void,
+        ) -> *mut MaaController,
+        ::libloading::Error,
+    >,
+    pub MaaCustomControllerCreateV2: Result<
+        unsafe extern "C" fn(
+            controller: *const MaaCustomControllerCallbacks,
+            controller_arg: *mut ::std::os::raw::c_void,
+            abi_version: u32,
+            struct_size: MaaSize,
+        ) -> *mut MaaController,
+        ::libloading::Error,
+    >,
+    pub MaaCustomControllerCreateFromLibrary: Result<
+        unsafe extern "C" fn(
+            library_path: *const ::std::os::raw::c_char,
+            config_json: *const ::std::os::raw::c_char,
         ) -> *mut MaaController,
         ::libloading::Error,
     >,
@@ -1982,6 +2022,10 @@ impl MaaFramework {
             unsafe { __library.get(b"MaaAndroidNativeControllerCreate\0") }.map(|sym| *sym);
         let MaaCustomControllerCreate =
             unsafe { __library.get(b"MaaCustomControllerCreate\0") }.map(|sym| *sym);
+        let MaaCustomControllerCreateV2 =
+            unsafe { __library.get(b"MaaCustomControllerCreateV2\0") }.map(|sym| *sym);
+        let MaaCustomControllerCreateFromLibrary =
+            unsafe { __library.get(b"MaaCustomControllerCreateFromLibrary\0") }.map(|sym| *sym);
         let MaaDbgControllerCreate =
             unsafe { __library.get(b"MaaDbgControllerCreate\0") }.map(|sym| *sym);
         let MaaReplayControllerCreate =
@@ -2417,6 +2461,8 @@ impl MaaFramework {
             MaaMacOSControllerCreate,
             MaaAndroidNativeControllerCreate,
             MaaCustomControllerCreate,
+            MaaCustomControllerCreateV2,
+            MaaCustomControllerCreateFromLibrary,
             MaaDbgControllerCreate,
             MaaReplayControllerCreate,
             MaaRecordControllerCreate,
@@ -3414,6 +3460,7 @@ impl MaaFramework {
             )
         }
     }
+    #[doc = " Pass a null hWnd to connect to the host and use the desktop or select a window later with BindTarget."]
     pub unsafe fn MaaWin32ControllerCreate(
         &self,
         hWnd: *mut ::std::os::raw::c_void,
@@ -3461,6 +3508,7 @@ impl MaaFramework {
                 .expect("Expected function, got error."))(config_json)
         }
     }
+    #[doc = " Borrows the frozen callback table, its functions and controller_arg until the last control unit reference is released."]
     pub unsafe fn MaaCustomControllerCreate(
         &self,
         controller: *mut MaaCustomControllerCallbacks,
@@ -3471,6 +3519,39 @@ impl MaaFramework {
                 .MaaCustomControllerCreate
                 .as_ref()
                 .expect("Expected function, got error."))(controller, controller_arg)
+        }
+    }
+    #[doc = " Pass MAA_CUSTOM_CONTROLLER_ABI_VERSION and the byte size of the caller's table.\n Copies complete known slots during creation. Omitted trailing slots are NULL and unknown trailing slots are ignored.\n Keep the callback functions and controller_arg (passed as trans_arg) valid until the last control unit reference is released.\n Returns NULL for an unsupported ABI version, a NULL table, or a known prefix that is empty or ends within a slot."]
+    pub unsafe fn MaaCustomControllerCreateV2(
+        &self,
+        controller: *const MaaCustomControllerCallbacks,
+        controller_arg: *mut ::std::os::raw::c_void,
+        abi_version: u32,
+        struct_size: MaaSize,
+    ) -> *mut MaaController {
+        unsafe {
+            (self
+                .MaaCustomControllerCreateV2
+                .as_ref()
+                .expect("Expected function, got error."))(
+                controller,
+                controller_arg,
+                abi_version,
+                struct_size,
+            )
+        }
+    }
+    #[doc = " Load an exact UTF-8 library path and call its native controller factory.\n config_json is a UTF-8 JSON object string. Pass NULL to use \"{}\".\n Returns a new controller to connect and destroy, or NULL on failure (see the log)."]
+    pub unsafe fn MaaCustomControllerCreateFromLibrary(
+        &self,
+        library_path: *const ::std::os::raw::c_char,
+        config_json: *const ::std::os::raw::c_char,
+    ) -> *mut MaaController {
+        unsafe {
+            (self
+                .MaaCustomControllerCreateFromLibrary
+                .as_ref()
+                .expect("Expected function, got error."))(library_path, config_json)
         }
     }
     #[doc = " @brief Create a debug controller that serves images from a directory.\n\n @param read_path Path to a directory of images (or a single image file).\n                  Images are loaded on connect and cycled through on each screencap request.\n                  All input operations (click, swipe, etc.) are no-ops that return success.\n @return The controller handle, or nullptr on failure."]
@@ -3558,7 +3639,7 @@ impl MaaFramework {
             )
         }
     }
-    #[doc = " @brief Create a Linux controller for native Linux applications.\n @param config_json JSON config for the control unit. Required fields:\n                    - screencap_method: screencap method to use, see MaaLinuxScreencapMethod.\n                    - input_method: input method to use, see MaaLinuxInputMethod.\n                    Wlroots Required fields:\n                    - wlr_socket_path: wayland socket path (e.g., \"/run/user/1000/wayland-0\").\n                    PipeWire monitor capture (via xdg-desktop-portal):\n                    - pw_socket_fd: The PipeWire socket FD (from the ScreenCast portal).\n                    - pw_node_id: The PipeWire Node ID.\n                    PipeWire session-daemon node capture (gamescope etc.):\n                    - pw_node_id: attach to a session-daemon node directly; discover the\n                      node with MaaToolkitGamescopeInstanceFindAll.\n                    UInput Optional fields:\n                    - uinput_path: The uinput device node path, default is \"/dev/uinput\".\n                    - uinput_screen_width / uinput_screen_height: screen size for the uinput\n                      absolute axis range. Optional.\n                    Libei (EIS) Required fields:\n                    - eis_socket_path: the EIS socket path, e.g. \"/run/user/1000/gamescope-0-ei\".\n                    Optional fields:\n                    - use_win32_vk_code: If true, key codes passed to click_key / key_down / key_up are\n                      interpreted as Win32 Virtual-Key codes (VK_*) and translated to Linux evdev codes\n                      internally. If false, key codes are passed through as raw evdev codes.\n @return The controller handle, or nullptr on failure.\n\n @note This controller is only available on Linux.\n @note UInput Requires write permission to /dev/uinput (typically via the \"input\" group).\n       It is recommended to configure a udev rule:\n       KERNEL==\"uinput\", MODE=\"0660\", GROUP=\"input\"."]
+    #[doc = " @brief Create a Linux controller for native Linux applications.\n @param config_json JSON config for the control unit. Required fields:\n                    - screencap_method: screencap method to use, see MaaLinuxScreencapMethod.\n                    - input_method: input method to use, see MaaLinuxInputMethod.\n                    Wlroots / ExtImage Required fields:\n                    - wlr_socket_path: wayland socket path (e.g., \"/run/user/1000/wayland-0\").\n                    Weston Required fields:\n                    - weston_socket_path: Wayland socket path. Discover online compositors\n                      with MaaToolkitDesktopWindowFindAll (on Linux the class_name is the\n                      full socket path). A relative name is resolved under XDG_RUNTIME_DIR.\n                    PipeWire monitor capture (via xdg-desktop-portal):\n                    - pw_socket_fd: The PipeWire socket FD (from the ScreenCast portal).\n                    - pw_node_id: The PipeWire Node ID.\n                    PipeWire session-daemon node capture (gamescope etc.):\n                    - pw_node_id: attach to a session-daemon node directly; discover the\n                      node with MaaToolkitGamescopeInstanceFindAll.\n                    UInput Optional fields:\n                    - uinput_path: The uinput device node path, default is \"/dev/uinput\".\n                    - uinput_screen_width / uinput_screen_height: screen size for the uinput\n                      absolute axis range. Optional.\n                    Libei (EIS) Required fields:\n                    - eis_socket_path: the EIS socket path, e.g. \"/run/user/1000/gamescope-0-ei\".\n                    Optional fields:\n                    - use_win32_vk_code: If true, key codes passed to click_key / key_down / key_up are\n                      interpreted as Win32 Virtual-Key codes (VK_*) and translated to Linux evdev codes\n                      internally. If false, key codes are passed through as raw evdev codes.\n @return The controller handle, or nullptr on failure.\n\n @note This controller is only available on Linux.\n @note UInput Requires write permission to /dev/uinput (typically via the \"input\" group).\n       It is recommended to configure a udev rule:\n       KERNEL==\"uinput\", MODE=\"0660\", GROUP=\"input\"."]
     pub unsafe fn MaaLinuxControllerCreate(
         &self,
         config_json: *const ::std::os::raw::c_char,

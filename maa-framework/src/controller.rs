@@ -122,7 +122,8 @@ impl Controller {
         }
     }
 
-    /// Create a new Win32 controller for Windows window control.
+    /// Create a Win32 controller. Pass a null window handle to use the desktop
+    /// or select a window later with a `BindTarget` pipeline action.
     #[cfg(feature = "win32")]
     pub fn new_win32(
         hwnd: *mut c_void,
@@ -345,21 +346,73 @@ impl Controller {
     pub fn new_custom<T: crate::custom_controller::CustomControllerCallback + 'static>(
         callback: T,
     ) -> MaaResult<Self> {
-        let boxed: Box<Box<dyn crate::custom_controller::CustomControllerCallback>> =
+        let mut boxed: Box<Box<dyn crate::custom_controller::CustomControllerCallback>> =
             Box::new(Box::new(callback));
-        let cb_ptr = Box::into_raw(boxed) as *mut c_void;
         let callbacks = crate::custom_controller::get_callbacks();
-        let handle =
-            unsafe { sys::MaaCustomControllerCreate(callbacks as *const _ as *mut _, cb_ptr) };
-
-        NonNull::new(handle).map(Self::new_owned).ok_or_else(|| {
-            unsafe {
-                let _ = Box::from_raw(
-                    cb_ptr as *mut Box<dyn crate::custom_controller::CustomControllerCallback>,
-                );
+        let cb_ptr = std::ptr::from_mut(boxed.as_mut()).cast();
+        #[cfg(feature = "dynamic")]
+        let library = sys::loaded_library()
+            .ok_or_else(|| MaaError::InvalidArgument("MaaFramework library not loaded".into()))?;
+        #[cfg(not(feature = "dynamic"))]
+        let handle = unsafe {
+            sys::MaaCustomControllerCreateV2(
+                callbacks,
+                cb_ptr,
+                sys::MAA_CUSTOM_CONTROLLER_ABI_VERSION,
+                std::mem::size_of_val(callbacks) as sys::MaaSize,
+            )
+        };
+        #[cfg(feature = "dynamic")]
+        let handle = match &library.MaaCustomControllerCreateV2 {
+            Ok(create) => unsafe {
+                create(
+                    callbacks,
+                    cb_ptr,
+                    sys::MAA_CUSTOM_CONTROLLER_ABI_VERSION,
+                    std::mem::size_of_val(callbacks) as sys::MaaSize,
+                )
+            },
+            // Replay support introduced the exact 21-slot legacy table. Earlier
+            // versions have a different layout and cannot use these callbacks.
+            Err(_) if library.MaaReplayControllerCreate.is_ok() => unsafe {
+                sys::MaaCustomControllerCreate(std::ptr::from_ref(callbacks).cast_mut(), cb_ptr)
+            },
+            Err(_) => {
+                return Err(MaaError::InvalidArgument(
+                    "Incompatible custom controller ABI".into(),
+                ));
             }
-            MaaError::FrameworkError(-1)
-        })
+        };
+        let controller = Self::from_handle(handle)?;
+        // The native control unit can outlive its controller handle.
+        let _ = Box::into_raw(boxed);
+        Ok(controller)
+    }
+
+    /// Load a native control unit from its UTF-8 library path and JSON configuration.
+    ///
+    /// # Safety
+    ///
+    /// Loading the library executes its native code. The caller must ensure
+    /// the library is trusted and implements the MaaFramework control unit ABI.
+    pub unsafe fn new_custom_from_library(
+        library_path: &str,
+        config: &serde_json::Map<String, serde_json::Value>,
+    ) -> MaaResult<Self> {
+        let path = CString::new(library_path)?;
+        let config = CString::new(serde_json::to_string(config)?)?;
+        #[cfg(feature = "dynamic")]
+        let create = sys::loaded_library()
+            .and_then(|lib| lib.MaaCustomControllerCreateFromLibrary.as_ref().ok())
+            .ok_or_else(|| {
+                MaaError::InvalidArgument(
+                    "Native controller libraries are unavailable in this runtime".into(),
+                )
+            })?;
+        #[cfg(not(feature = "dynamic"))]
+        let create = sys::MaaCustomControllerCreateFromLibrary;
+        let handle = unsafe { create(path.as_ptr(), config.as_ptr()) };
+        Self::from_handle(handle)
     }
 
     /// Helper to create controller from raw handle.

@@ -1075,6 +1075,17 @@ impl CustomControllerCallback for PanicController {
 }
 
 #[test]
+fn test_custom_controller_library_invalid_path() {
+    let config = serde_json::Map::new();
+    // Neither path can identify a native library.
+    assert!(matches!(
+        unsafe { Controller::new_custom_from_library("bad\0path", &config) },
+        Err(maa_framework::MaaError::NulError(_))
+    ));
+    assert!(unsafe { Controller::new_custom_from_library("", &config) }.is_err());
+}
+
+#[test]
 fn test_custom_controller_screencap_failure() {
     init_test_env().unwrap();
 
@@ -1432,12 +1443,21 @@ fn test_tasker_clear_cache() {
     state.release["Gate"].clear();
     pipeline["Gate"]["next"] = serde_json::json!([]);
     let pipeline_json = pipeline.to_string();
-    tasker.post_task("Gate", &pipeline_json).unwrap();
+    let stopped = tasker.post_task("Gate", &pipeline_json).unwrap();
     assert!(state.entered["Gate"].wait(Duration::from_secs(5)));
     let cancelled = tasker.post_task("Pending", &pipeline_json).unwrap();
     let stop = tasker.post_stop().unwrap();
     state.release["Gate"].set();
     maa_framework::job::Job::for_tasker(&tasker, stop).wait();
+    for job in [&stopped, &cancelled] {
+        assert_eq!(job.wait(), MaaStatus::CANCELLED);
+        assert!(job.cancelled() && job.done());
+        assert!(!job.succeeded() && !job.failed());
+        assert_eq!(
+            job.get(false).unwrap().unwrap().status,
+            MaaStatus::CANCELLED
+        );
+    }
     tasker.clear_cache().unwrap();
     assert!(
         cancelled.get(false).unwrap().is_none(),

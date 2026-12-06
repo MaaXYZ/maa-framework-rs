@@ -14,6 +14,7 @@
 
 // Custom Components
 #include <MaaFramework/Instance/MaaCustomController.h>
+#include <MaaPlugin/MaaCustomControllerPlugin.h>
 
 // Agent Client & Server
 #include <MaaAgentClient/MaaAgentClientAPI.h>

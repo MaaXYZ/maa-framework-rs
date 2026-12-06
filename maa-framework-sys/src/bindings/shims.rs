@@ -66,6 +66,8 @@ shim ! (MaaWin32ControllerCreate (hWnd : * mut :: std :: os :: raw :: c_void , s
 shim ! (MaaMacOSControllerCreate (window_id : u32 , screencap_method : MaaMacOSScreencapMethod , input_method : MaaMacOSInputMethod) -> * mut MaaController) ;
 shim ! (MaaAndroidNativeControllerCreate (config_json : * const :: std :: os :: raw :: c_char) -> * mut MaaController) ;
 shim ! (MaaCustomControllerCreate (controller : * mut MaaCustomControllerCallbacks , controller_arg : * mut :: std :: os :: raw :: c_void) -> * mut MaaController) ;
+shim ! (MaaCustomControllerCreateV2 (controller : * const MaaCustomControllerCallbacks , controller_arg : * mut :: std :: os :: raw :: c_void , abi_version : u32 , struct_size : MaaSize) -> * mut MaaController) ;
+shim ! (MaaCustomControllerCreateFromLibrary (library_path : * const :: std :: os :: raw :: c_char , config_json : * const :: std :: os :: raw :: c_char) -> * mut MaaController) ;
 shim ! (MaaDbgControllerCreate (read_path : * const :: std :: os :: raw :: c_char) -> * mut MaaController) ;
 shim ! (MaaReplayControllerCreate (recording_path : * const :: std :: os :: raw :: c_char) -> * mut MaaController) ;
 shim ! (MaaRecordControllerCreate (inner : * mut MaaController , recording_path : * const :: std :: os :: raw :: c_char) -> * mut MaaController) ;

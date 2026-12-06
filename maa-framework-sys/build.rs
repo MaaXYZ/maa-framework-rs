@@ -343,6 +343,7 @@ fn generate_bindings_with_bindgen(include_dir: &[PathBuf], out_path: &PathBuf, i
         .allowlist_function("Maa.*")
         .allowlist_type("Maa.*")
         .allowlist_var("Maa.*")
+        .allowlist_var("MAA_CUSTOM_CONTROLLER_(ABI|PLUGIN_API)_VERSION")
         .blocklist_function("^__.*");
 
     if is_dynamic {

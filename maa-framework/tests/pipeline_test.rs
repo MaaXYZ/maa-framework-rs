@@ -23,7 +23,9 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use maa_framework::context::Context;
 use maa_framework::controller::Controller;
 use maa_framework::custom::{CustomAction, CustomRecognition};
-use maa_framework::pipeline::{Action, Recognition, RecognitionRef};
+use maa_framework::pipeline::{
+    Action, PointMethod, Recognition, RecognitionRef, Win32TargetMethod,
+};
 use maa_framework::resource::Resource;
 use maa_framework::tasker::Tasker;
 use maa_framework::{self, MaaResult, sys};
@@ -801,7 +803,8 @@ fn test_action_types(context: &Context) -> MaaResult<()> {
             "action": "Click",
             "target": [100, 200, 50, 50],
             "target_offset": [10, 10, 0, 0],
-            "contact": 1
+            "contact": 1,
+            "target_method": "Center"
         }
     }"#,
     )?;
@@ -810,6 +813,7 @@ fn test_action_types(context: &Context) -> MaaResult<()> {
     match obj.action {
         Action::Click(c) => {
             assert_eq!(c.contact, 1);
+            assert_eq!(c.target_method, PointMethod::Center);
         }
         _ => panic!("Expected Click"),
     }
@@ -828,6 +832,7 @@ fn test_action_types(context: &Context) -> MaaResult<()> {
     match obj.action {
         Action::LongPress(lp) => {
             assert_eq!(lp.duration, 2000);
+            assert_eq!(lp.target_method, PointMethod::Gaussian);
         }
         _ => panic!("Expected LongPress"),
     }
@@ -839,6 +844,8 @@ fn test_action_types(context: &Context) -> MaaResult<()> {
             "action": "Swipe",
             "begin": [100, 100],
             "end": [300, 300],
+            "begin_method": "Uniform",
+            "end_method": "UniformInset",
             "duration": 500
         }
     }"#,
@@ -846,8 +853,24 @@ fn test_action_types(context: &Context) -> MaaResult<()> {
 
     let obj = new_ctx.get_node_object("ActSwipe")?.expect("node");
     match obj.action {
-        Action::Swipe(_) => {} // ok
+        Action::Swipe(swipe) => {
+            assert_eq!(swipe.begin_method, PointMethod::Uniform);
+            assert_eq!(swipe.end_method, PointMethod::UniformInset);
+        }
         _ => panic!("Expected Swipe"),
+    }
+
+    new_ctx.override_pipeline(
+        r#"{"ActBind":{"action":"BindTarget","win32":{"window_regex":"^Game$"}}}"#,
+    )?;
+    let obj = new_ctx.get_node_object("ActBind")?.expect("node");
+    match obj.action {
+        Action::BindTarget(bind) => {
+            assert_eq!(bind.win32.method, Win32TargetMethod::Window);
+            assert_eq!(bind.win32.window_regex, "^Game$");
+            assert_eq!(bind.bind_timeout, 20000);
+        }
+        _ => panic!("Expected BindTarget"),
     }
 
     // MultiSwipe - test with swipes array
