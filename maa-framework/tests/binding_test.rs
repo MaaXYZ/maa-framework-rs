@@ -1075,6 +1075,46 @@ impl CustomControllerCallback for PanicController {
 }
 
 #[test]
+fn test_custom_callback_lifetime_through_recording_and_rebinding() {
+    use std::sync::Arc;
+    struct Probe {
+        _lifetime: Arc<()>,
+    }
+    impl CustomControllerCallback for Probe {
+        fn connect(&self) -> bool {
+            true
+        }
+        fn request_uuid(&self) -> Option<String> {
+            Some("recorded".to_owned())
+        }
+    }
+    let lifetime = Arc::new(());
+    let inner = Controller::new_custom(Probe {
+        _lifetime: lifetime.clone(),
+    })
+    .unwrap();
+    let path = std::env::temp_dir().join(format!("maa-rs-record-{}.jsonl", std::process::id()));
+    let record = Controller::new_record(&inner, path.to_str().unwrap()).unwrap();
+    let tasker = Tasker::new().unwrap();
+    tasker.bind_controller(&record).unwrap();
+    let view = tasker.controller().unwrap();
+    assert!(record.wait(record.post_connection().unwrap()).succeeded());
+    drop(record);
+    drop(inner);
+    let replacement = Controller::new_custom(Probe {
+        _lifetime: Arc::new(()),
+    })
+    .unwrap();
+    tasker.bind_controller(&replacement).unwrap();
+    assert_eq!(Arc::strong_count(&lifetime), 2);
+    assert!(view.connected());
+    assert_eq!(view.uuid().unwrap(), "recorded");
+    drop(view);
+    assert_eq!(Arc::strong_count(&lifetime), 1);
+    let _ = std::fs::remove_file(path);
+}
+
+#[test]
 fn test_custom_controller_library_invalid_path() {
     let config = serde_json::Map::new();
     // Neither path can identify a native library.

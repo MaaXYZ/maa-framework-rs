@@ -597,6 +597,24 @@ pub trait ControllerEventHandler: Send + Sync {
 
 /// Trait for handling tasker events.
 pub trait TaskerEventHandler: Send + Sync {
+    /// Dispatch a raw tasker notification from [`Tasker::add_sink`](crate::tasker::Tasker::add_sink).
+    /// Terminal status is interpreted the same way as in [`MaaEvent::from_json`].
+    fn on_notification(&self, message: &str, details: &str) {
+        let (kind, detail) = match MaaEvent::from_json(message, details) {
+            MaaEvent::TaskerTaskStarting(d) => (NotificationType::Starting, d),
+            MaaEvent::TaskerTaskSucceeded(d) => (NotificationType::Succeeded, d),
+            MaaEvent::TaskerTaskFailed(d) => (NotificationType::Failed, d),
+            MaaEvent::TaskerTaskCancelled(d) => (NotificationType::Cancelled, d),
+            _ => {
+                return self.on_unknown(
+                    message,
+                    &serde_json::from_str(details).unwrap_or(Value::Null),
+                );
+            }
+        };
+        self.on_tasker_task(kind, detail);
+    }
+
     /// Called when a tasker task event occurs.
     fn on_tasker_task(&self, _noti_type: NotificationType, _detail: TaskerTaskDetail) {}
 
@@ -893,17 +911,36 @@ mod tests {
 
     #[test]
     fn cancelled_task_uses_terminal_status_under_legacy_names() {
+        #[derive(Default)]
+        struct Handler(std::sync::Mutex<Vec<NotificationType>>);
+        impl TaskerEventHandler for Handler {
+            fn on_tasker_task(&self, kind: NotificationType, _detail: TaskerTaskDetail) {
+                self.0.lock().unwrap().push(kind);
+            }
+        }
+        let handler = Handler::default();
         let cancelled = r#"{"task_id":7,"entry":"Gate","status":6000,"reason":"cancelled"}"#;
         for name in [
             msg::TASKER_TASK_SUCCEEDED,
             msg::TASKER_TASK_FAILED,
             msg::TASKER_TASK_CANCELLED,
         ] {
+            handler.on_notification(name, cancelled);
             assert!(
                 matches!(MaaEvent::from_json(name, cancelled), MaaEvent::TaskerTaskCancelled(detail) if detail.status == Some(crate::MaaStatus::CANCELLED))
             );
         }
         let succeeded = r#"{"task_id":7,"entry":"StopTask","status":3000,"reason":"cancelled"}"#;
+        handler.on_notification(msg::TASKER_TASK_SUCCEEDED, succeeded);
+        assert_eq!(
+            *handler.0.lock().unwrap(),
+            [
+                NotificationType::Cancelled,
+                NotificationType::Cancelled,
+                NotificationType::Cancelled,
+                NotificationType::Succeeded
+            ]
+        );
         assert!(matches!(
             MaaEvent::from_json(msg::TASKER_TASK_SUCCEEDED, succeeded),
             MaaEvent::TaskerTaskSucceeded(_)
