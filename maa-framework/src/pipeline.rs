@@ -737,6 +737,7 @@ pub struct InputText {
 /// Select the window or primary display used by a Win32 controller.
 #[derive(Serialize, Deserialize, Debug, Clone)]
 pub struct BindTarget {
+    /// Win32 window selection.
     #[serde(default)]
     pub win32: Win32Target,
     /// Wait for a matching window in milliseconds. Zero searches once.
@@ -744,18 +745,25 @@ pub struct BindTarget {
     pub bind_timeout: i32,
 }
 
+/// Win32 bind target; with `Window`, exactly one visible top-level window must match.
 #[derive(Serialize, Deserialize, Debug, Clone, Default)]
 #[serde(default)]
 pub struct Win32Target {
+    /// Target kind. Default: `Window`.
     pub method: Win32TargetMethod,
+    /// Window class name filter; supply this, `window_regex`, or both.
     pub class_regex: String,
+    /// Window title filter; supply this, `class_regex`, or both.
     pub window_regex: String,
 }
 
+/// Win32 bind target kind.
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum Win32TargetMethod {
+    /// A top-level window matched by the regex filters.
     #[default]
     Window,
+    /// The primary display; window filters are ignored.
     Desktop,
 }
 

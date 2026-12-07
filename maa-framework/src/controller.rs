@@ -27,8 +27,7 @@ pub struct Controller {
 struct ControllerInner {
     handle: NonNull<sys::MaaController>,
     owns_handle: bool,
-    // Captured callback state or the controller wrapped by a recorder. Fields
-    // are dropped after ControllerInner::drop destroys the native controller.
+    // Kept alive until the native controller is destroyed in Drop.
     _backing: Option<Arc<dyn Send + Sync>>,
     callbacks: Mutex<HashMap<sys::MaaSinkId, usize>>,
     event_sinks: Mutex<HashMap<sys::MaaSinkId, usize>>,
@@ -374,8 +373,7 @@ impl Controller {
                     std::mem::size_of_val(callbacks) as sys::MaaSize,
                 )
             },
-            // Replay support introduced the exact 21-slot legacy table. Earlier
-            // versions have a different layout and cannot use these callbacks.
+            // Libraries with replay support share this 21-slot legacy callback layout.
             Err(_) if library.MaaReplayControllerCreate.is_ok() => unsafe {
                 sys::MaaCustomControllerCreate(std::ptr::from_ref(callbacks).cast_mut(), cb_ptr)
             },
