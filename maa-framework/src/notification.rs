@@ -98,6 +98,9 @@ pub struct ResourceLoadingDetail {
     pub hash: String,
     /// Path being loaded
     pub path: String,
+    /// What is being loaded: `Bundle`, `OcrModel`, `Pipeline` or `Image`
+    #[serde(rename = "type", default, skip_serializing_if = "Option::is_none")]
+    pub load_type: Option<String>,
     /// Load status, present in terminal notifications only
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub status: Option<crate::common::MaaStatus>,
@@ -305,6 +308,9 @@ pub struct NodeRecognitionDetail {
     /// Effective pipeline, when [`crate::set_capture_config`] is enabled
     #[serde(default)]
     pub pipeline: Option<Value>,
+    /// Recognition result, present in terminal notifications only
+    #[serde(default)]
+    pub reco_details: Option<Value>,
     /// Common runtime fields
     #[serde(flatten)]
     pub runtime: RuntimeFields,
@@ -328,6 +334,9 @@ pub struct NodeActionDetail {
     /// Effective pipeline, when [`crate::set_capture_config`] is enabled
     #[serde(default)]
     pub pipeline: Option<Value>,
+    /// Action result, present in terminal notifications only
+    #[serde(default)]
+    pub action_details: Option<Value>,
     /// Common runtime fields
     #[serde(flatten)]
     pub runtime: RuntimeFields,
@@ -345,6 +354,15 @@ pub struct NodePipelineNodeDetail {
     /// Focus configuration
     #[serde(default)]
     pub focus: Value,
+    /// Node result, present in terminal notifications only
+    #[serde(default)]
+    pub node_details: Option<Value>,
+    /// Recognition result, present in terminal notifications only
+    #[serde(default)]
+    pub reco_details: Option<Value>,
+    /// Action result, `None` for recognition-only nodes
+    #[serde(default)]
+    pub action_details: Option<Value>,
     /// Common runtime fields
     #[serde(flatten)]
     pub runtime: RuntimeFields,
@@ -370,6 +388,14 @@ pub struct NodeTransitionDetail {
     pub jump_back: Option<bool>,
     /// Recognition ID of the selected node
     pub reco_id: Option<i64>,
+    /// Context ID; clones receive new IDs
+    pub context_id: Option<i64>,
+    /// Parent task ID, `0` for a root task
+    pub parent_task_id: Option<i64>,
+    /// Operation that created the task, `None` for a root task
+    pub task_parent: Option<ParentOperation>,
+    /// Direct parent operation
+    pub parent: Option<ParentOperation>,
 }
 
 // === Message Constants ===
@@ -1065,5 +1091,47 @@ mod tests {
         }
         assert_eq!(parse_type("Unknown.Cancelled"), NotificationType::Cancelled);
         assert!(NotificationType::Cancelled.is_complete());
+    }
+
+    #[test]
+    fn test_terminal_detail_fields() {
+        let loading = r#"{"res_id":1,"hash":"h","path":"p","type":"Pipeline","status":3000}"#;
+        match MaaEvent::from_json("Resource.Loading.Succeeded", loading) {
+            MaaEvent::ResourceLoadingSucceeded(d) => {
+                assert_eq!(d.load_type.as_deref(), Some("Pipeline"));
+                assert_eq!(serde_json::to_value(&d).unwrap()["type"], "Pipeline");
+            }
+            other => panic!("Resource.Loading parse failed: {other:?}"),
+        }
+
+        let reco = json!({"reco_id": 3, "name": "R", "box": [1, 2, 3, 4]});
+        let node = json!({
+            "task_id": 1, "node_id": 2, "name": "N", "focus": null,
+            "node_details": {"node_id": 2, "name": "N", "reco_id": 3, "action_id": 0, "completed": false},
+            "reco_details": reco, "action_details": null
+        })
+        .to_string();
+        match ContextEvent::from_notification("Node.PipelineNode.Succeeded", &node) {
+            Some(ContextEvent::NodePipelineNode(_, d)) => {
+                assert_eq!(d.node_details.unwrap()["reco_id"], 3);
+                assert_eq!(d.reco_details, Some(reco.clone()));
+                assert_eq!(d.action_details, None);
+            }
+            other => panic!("Node.PipelineNode parse failed: {other:?}"),
+        }
+
+        let detail = json!({"task_id": 1, "reco_id": 3, "name": "R", "reco_details": reco});
+        match ContextEvent::from_notification("Node.Recognition.Succeeded", &detail.to_string()) {
+            Some(ContextEvent::NodeRecognition(_, d)) => assert_eq!(d.reco_details, Some(reco)),
+            other => panic!("Node.Recognition parse failed: {other:?}"),
+        }
+
+        let transition = r#"{"reason":"next","context_id":5,"parent":{"kind":"node","id":2}}"#;
+        match MaaEvent::from_json("Node.Transition", transition) {
+            MaaEvent::NodeTransition(d) => {
+                assert_eq!((d.context_id, d.parent.map(|p| p.id)), (Some(5), Some(2)))
+            }
+            other => panic!("Node.Transition parse failed: {other:?}"),
+        }
     }
 }
