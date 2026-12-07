@@ -1938,6 +1938,36 @@ fn test_tasker_sink_operations() {
 }
 
 #[test]
+fn test_tasker_context_sinks_survive_tasker_sink_removal() {
+    let tasker = Tasker::new().unwrap();
+    let probe = Arc::new(());
+    let sink = || {
+        let held = probe.clone();
+        move |_: &str, _: &str| {
+            let _ = Arc::strong_count(&held);
+        }
+    };
+
+    tasker.add_sink(sink()).unwrap();
+    tasker.add_context_sink(sink()).unwrap();
+    tasker.clear_sinks();
+    assert_eq!(Arc::strong_count(&probe), 2);
+    tasker.clear_context_sinks();
+    assert_eq!(Arc::strong_count(&probe), 1);
+
+    let id = tasker.add_context_sink(sink()).unwrap();
+    tasker.remove_sink(id);
+    assert_eq!(Arc::strong_count(&probe), 2);
+    tasker.remove_context_sink(id);
+    assert_eq!(Arc::strong_count(&probe), 1);
+
+    tasker.add_sink(sink()).unwrap();
+    tasker.add_context_sink(sink()).unwrap();
+    drop(tasker);
+    assert_eq!(Arc::strong_count(&probe), 1);
+}
+
+#[test]
 fn test_tasker_state_queries() {
     println!("\n=== test_tasker_state_queries ===");
 

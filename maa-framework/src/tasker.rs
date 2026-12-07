@@ -20,10 +20,44 @@ use std::sync::Arc;
 struct TaskerInner {
     handle: NonNull<sys::MaaTasker>,
     owns_handle: bool,
-    callbacks: Mutex<HashMap<sys::MaaSinkId, usize>>, // Store pointer address
-    event_sinks: Mutex<HashMap<sys::MaaSinkId, usize>>,
+    sinks: SinkSlots,
+    context_sinks: SinkSlots,
     resource: Mutex<Option<Resource>>,
     controller: Mutex<Option<crate::controller::Controller>>,
+}
+
+/// Boxed sink arguments keyed by sink ID, stored as pointer addresses.
+#[derive(Default)]
+struct SinkSlots {
+    callbacks: Mutex<HashMap<sys::MaaSinkId, usize>>,
+    event_sinks: Mutex<HashMap<sys::MaaSinkId, usize>>,
+}
+
+impl SinkSlots {
+    fn ids(&self) -> Vec<sys::MaaSinkId> {
+        let mut ids: Vec<_> = self.callbacks.lock().unwrap().keys().copied().collect();
+        ids.extend(self.event_sinks.lock().unwrap().keys().copied());
+        ids
+    }
+
+    /// The caller must have unregistered `id` from the native tasker.
+    unsafe fn release(&self, id: sys::MaaSinkId) {
+        let callback = self.callbacks.lock().unwrap().remove(&id);
+        if let Some(ptr) = callback {
+            unsafe { crate::callback::EventCallback::drop_callback(ptr as *mut c_void) };
+        }
+        let sink = self.event_sinks.lock().unwrap().remove(&id);
+        if let Some(ptr) = sink {
+            unsafe { crate::callback::EventCallback::drop_sink(ptr as *mut c_void) };
+        }
+    }
+
+    /// The caller must have unregistered every sink from the native tasker.
+    unsafe fn release_all(&self) {
+        for id in self.ids() {
+            unsafe { self.release(id) };
+        }
+    }
 }
 
 unsafe impl Send for TaskerInner {}
@@ -53,8 +87,8 @@ impl Tasker {
                 inner: Arc::new(TaskerInner {
                     handle: ptr,
                     owns_handle: true,
-                    callbacks: Mutex::new(HashMap::new()),
-                    event_sinks: Mutex::new(HashMap::new()),
+                    sinks: SinkSlots::default(),
+                    context_sinks: SinkSlots::default(),
                     resource: Mutex::new(None),
                     controller: Mutex::new(None),
                 }),
@@ -75,8 +109,8 @@ impl Tasker {
                 inner: Arc::new(TaskerInner {
                     handle,
                     owns_handle: owns,
-                    callbacks: Mutex::new(HashMap::new()),
-                    event_sinks: Mutex::new(HashMap::new()),
+                    sinks: SinkSlots::default(),
+                    context_sinks: SinkSlots::default(),
                     resource: Mutex::new(None),
                     controller: Mutex::new(None),
                 }),
@@ -558,6 +592,7 @@ impl Tasker {
         let id = unsafe { sys::MaaTaskerAddSink(self.inner.handle.as_ptr(), cb, arg) };
         if id > 0 {
             self.inner
+                .sinks
                 .callbacks
                 .lock()
                 .unwrap()
@@ -589,6 +624,7 @@ impl Tasker {
         let id = unsafe { sys::MaaTaskerAddSink(self.inner.handle.as_ptr(), cb, arg) };
         if id > 0 {
             self.inner
+                .sinks
                 .event_sinks
                 .lock()
                 .unwrap()
@@ -605,24 +641,17 @@ impl Tasker {
     /// # Arguments
     /// * `sink_id` - ID returned from `add_sink()`
     pub fn remove_sink(&self, sink_id: sys::MaaSinkId) {
-        unsafe { sys::MaaTaskerRemoveSink(self.inner.handle.as_ptr(), sink_id) };
-        if let Some(ptr) = self.inner.callbacks.lock().unwrap().remove(&sink_id) {
-            unsafe { crate::callback::EventCallback::drop_callback(ptr as *mut c_void) };
-        } else if let Some(ptr) = self.inner.event_sinks.lock().unwrap().remove(&sink_id) {
-            unsafe { crate::callback::EventCallback::drop_sink(ptr as *mut c_void) };
+        unsafe {
+            sys::MaaTaskerRemoveSink(self.inner.handle.as_ptr(), sink_id);
+            self.inner.sinks.release(sink_id);
         }
     }
 
     /// Clear all tasker sinks.
     pub fn clear_sinks(&self) {
-        unsafe { sys::MaaTaskerClearSinks(self.inner.handle.as_ptr()) };
-        let mut callbacks = self.inner.callbacks.lock().unwrap();
-        for (_, ptr) in callbacks.drain() {
-            unsafe { crate::callback::EventCallback::drop_callback(ptr as *mut c_void) };
-        }
-        let mut event_sinks = self.inner.event_sinks.lock().unwrap();
-        for (_, ptr) in event_sinks.drain() {
-            unsafe { crate::callback::EventCallback::drop_sink(ptr as *mut c_void) };
+        unsafe {
+            sys::MaaTaskerClearSinks(self.inner.handle.as_ptr());
+            self.inner.sinks.release_all();
         }
     }
 
@@ -669,6 +698,7 @@ impl Tasker {
         let id = unsafe { sys::MaaTaskerAddContextSink(self.inner.handle.as_ptr(), cb, arg) };
         if id > 0 {
             self.inner
+                .context_sinks
                 .callbacks
                 .lock()
                 .unwrap()
@@ -698,6 +728,7 @@ impl Tasker {
         let id = unsafe { sys::MaaTaskerAddContextSink(self.inner.handle.as_ptr(), cb, arg) };
         if id > 0 {
             self.inner
+                .context_sinks
                 .event_sinks
                 .lock()
                 .unwrap()
@@ -711,18 +742,18 @@ impl Tasker {
 
     /// Remove a context sink by ID.
     pub fn remove_context_sink(&self, sink_id: sys::MaaSinkId) {
-        unsafe { sys::MaaTaskerRemoveContextSink(self.inner.handle.as_ptr(), sink_id) };
-        if let Some(ptr) = self.inner.callbacks.lock().unwrap().remove(&sink_id) {
-            unsafe { crate::callback::EventCallback::drop_callback(ptr as *mut c_void) };
-        } else if let Some(ptr) = self.inner.event_sinks.lock().unwrap().remove(&sink_id) {
-            unsafe { crate::callback::EventCallback::drop_sink(ptr as *mut c_void) };
+        unsafe {
+            sys::MaaTaskerRemoveContextSink(self.inner.handle.as_ptr(), sink_id);
+            self.inner.context_sinks.release(sink_id);
         }
     }
 
     /// Clear all context sinks.
     pub fn clear_context_sinks(&self) {
-        unsafe { sys::MaaTaskerClearContextSinks(self.inner.handle.as_ptr()) };
-        // Note: callbacks registered via add_context_sink will be cleaned up
+        unsafe {
+            sys::MaaTaskerClearContextSinks(self.inner.handle.as_ptr());
+            self.inner.context_sinks.release_all();
+        }
     }
 
     /// Clear historical details and latest-node references.
@@ -1037,27 +1068,17 @@ impl Drop for TaskerInner {
         unsafe {
             if self.owns_handle {
                 sys::MaaTaskerClearSinks(self.handle.as_ptr());
+                sys::MaaTaskerClearContextSinks(self.handle.as_ptr());
             } else {
-                let callbacks_keys: Vec<_> =
-                    self.callbacks.lock().unwrap().keys().copied().collect();
-                for id in callbacks_keys {
+                for id in self.sinks.ids() {
                     sys::MaaTaskerRemoveSink(self.handle.as_ptr(), id);
                 }
-                let event_sinks_keys: Vec<_> =
-                    self.event_sinks.lock().unwrap().keys().copied().collect();
-                for id in event_sinks_keys {
-                    sys::MaaTaskerRemoveSink(self.handle.as_ptr(), id);
+                for id in self.context_sinks.ids() {
+                    sys::MaaTaskerRemoveContextSink(self.handle.as_ptr(), id);
                 }
             }
-
-            let mut callbacks = self.callbacks.lock().unwrap();
-            for (_, ptr) in callbacks.drain() {
-                crate::callback::EventCallback::drop_callback(ptr as *mut c_void);
-            }
-            let mut event_sinks = self.event_sinks.lock().unwrap();
-            for (_, ptr) in event_sinks.drain() {
-                crate::callback::EventCallback::drop_sink(ptr as *mut c_void);
-            }
+            self.sinks.release_all();
+            self.context_sinks.release_all();
 
             if self.owns_handle {
                 sys::MaaTaskerDestroy(self.handle.as_ptr());
