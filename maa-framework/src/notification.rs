@@ -189,7 +189,10 @@ pub struct TaskerTaskDetail {
     /// Resource hash
     #[serde(default)]
     pub hash: String,
-    /// Termination reason in terminal notifications; a stopped task may succeed with `cancelled`
+    /// Terminal task status, including cancellation even under a legacy message name.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub status: Option<crate::common::MaaStatus>,
+    /// Termination reason supplied by the framework.
     #[serde(default)]
     pub reason: Option<String>,
 }
@@ -386,6 +389,7 @@ pub mod msg {
     // Tasker events
     pub const TASKER_TASK_STARTING: &str = "Tasker.Task.Starting";
     pub const TASKER_TASK_SUCCEEDED: &str = "Tasker.Task.Succeeded";
+    pub const TASKER_TASK_CANCELLED: &str = "Tasker.Task.Cancelled";
     pub const TASKER_TASK_FAILED: &str = "Tasker.Task.Failed";
 
     // Context nested task events
@@ -593,6 +597,24 @@ pub trait ControllerEventHandler: Send + Sync {
 
 /// Trait for handling tasker events.
 pub trait TaskerEventHandler: Send + Sync {
+    /// Dispatch a raw tasker notification from [`Tasker::add_sink`](crate::tasker::Tasker::add_sink).
+    /// Terminal status is interpreted the same way as in [`MaaEvent::from_json`].
+    fn on_notification(&self, message: &str, details: &str) {
+        let (kind, detail) = match MaaEvent::from_json(message, details) {
+            MaaEvent::TaskerTaskStarting(d) => (NotificationType::Starting, d),
+            MaaEvent::TaskerTaskSucceeded(d) => (NotificationType::Succeeded, d),
+            MaaEvent::TaskerTaskFailed(d) => (NotificationType::Failed, d),
+            MaaEvent::TaskerTaskCancelled(d) => (NotificationType::Cancelled, d),
+            _ => {
+                return self.on_unknown(
+                    message,
+                    &serde_json::from_str(details).unwrap_or(Value::Null),
+                );
+            }
+        };
+        self.on_tasker_task(kind, detail);
+    }
+
     /// Called when a tasker task event occurs.
     fn on_tasker_task(&self, _noti_type: NotificationType, _detail: TaskerTaskDetail) {}
 
@@ -675,6 +697,8 @@ pub enum MaaEvent {
     TaskerTaskSucceeded(TaskerTaskDetail),
     /// Triggered when a task fails.
     TaskerTaskFailed(TaskerTaskDetail),
+    /// Triggered when an external stop cancels a task.
+    TaskerTaskCancelled(TaskerTaskDetail),
 
     // --- Context Task Events ---
     /// Triggered when a nested task started by `Context::run_task` begins.
@@ -785,7 +809,7 @@ impl MaaEvent {
         fn parse<T: serde::de::DeserializeOwned>(
             msg: &str,
             details: &str,
-            variant: fn(T) -> MaaEvent,
+            variant: impl FnOnce(T) -> MaaEvent,
         ) -> MaaEvent {
             serde_json::from_str(details)
                 .map(variant)
@@ -807,8 +831,19 @@ impl MaaEvent {
             msg::CONTROLLER_ACTION_FAILED => parse(msg, details, E::ControllerActionFailed),
 
             msg::TASKER_TASK_STARTING => parse(msg, details, E::TaskerTaskStarting),
-            msg::TASKER_TASK_SUCCEEDED => parse(msg, details, E::TaskerTaskSucceeded),
-            msg::TASKER_TASK_FAILED => parse(msg, details, E::TaskerTaskFailed),
+            msg::TASKER_TASK_SUCCEEDED | msg::TASKER_TASK_FAILED | msg::TASKER_TASK_CANCELLED => {
+                parse(msg, details, |detail: TaskerTaskDetail| {
+                    if detail.status == Some(crate::common::MaaStatus::CANCELLED)
+                        || msg == msg::TASKER_TASK_CANCELLED
+                    {
+                        E::TaskerTaskCancelled(detail)
+                    } else if msg == msg::TASKER_TASK_SUCCEEDED {
+                        E::TaskerTaskSucceeded(detail)
+                    } else {
+                        E::TaskerTaskFailed(detail)
+                    }
+                })
+            }
 
             msg::CONTEXT_TASK_STARTING => parse(msg, details, E::ContextTaskStarting),
             msg::CONTEXT_TASK_SUCCEEDED => parse(msg, details, E::ContextTaskSucceeded),
@@ -873,6 +908,44 @@ impl MaaEvent {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn cancelled_task_uses_terminal_status_under_legacy_names() {
+        #[derive(Default)]
+        struct Handler(std::sync::Mutex<Vec<NotificationType>>);
+        impl TaskerEventHandler for Handler {
+            fn on_tasker_task(&self, kind: NotificationType, _detail: TaskerTaskDetail) {
+                self.0.lock().unwrap().push(kind);
+            }
+        }
+        let handler = Handler::default();
+        let cancelled = r#"{"task_id":7,"entry":"Gate","status":6000,"reason":"cancelled"}"#;
+        for name in [
+            msg::TASKER_TASK_SUCCEEDED,
+            msg::TASKER_TASK_FAILED,
+            msg::TASKER_TASK_CANCELLED,
+        ] {
+            handler.on_notification(name, cancelled);
+            assert!(
+                matches!(MaaEvent::from_json(name, cancelled), MaaEvent::TaskerTaskCancelled(detail) if detail.status == Some(crate::MaaStatus::CANCELLED))
+            );
+        }
+        let succeeded = r#"{"task_id":7,"entry":"StopTask","status":3000,"reason":"cancelled"}"#;
+        handler.on_notification(msg::TASKER_TASK_SUCCEEDED, succeeded);
+        assert_eq!(
+            *handler.0.lock().unwrap(),
+            [
+                NotificationType::Cancelled,
+                NotificationType::Cancelled,
+                NotificationType::Cancelled,
+                NotificationType::Succeeded
+            ]
+        );
+        assert!(matches!(
+            MaaEvent::from_json(msg::TASKER_TASK_SUCCEEDED, succeeded),
+            MaaEvent::TaskerTaskSucceeded(_)
+        ));
+    }
 
     #[test]
     fn test_context_event_parsing_logic() {

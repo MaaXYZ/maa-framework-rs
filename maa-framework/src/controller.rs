@@ -27,7 +27,9 @@ pub struct Controller {
 struct ControllerInner {
     handle: NonNull<sys::MaaController>,
     owns_handle: bool,
-    _retained_handles: Vec<Arc<ControllerInner>>,
+    // Captured callback state or the controller wrapped by a recorder. Fields
+    // are dropped after ControllerInner::drop destroys the native controller.
+    _backing: Option<Arc<dyn Send + Sync>>,
     callbacks: Mutex<HashMap<sys::MaaSinkId, usize>>,
     event_sinks: Mutex<HashMap<sys::MaaSinkId, usize>>,
 }
@@ -122,7 +124,8 @@ impl Controller {
         }
     }
 
-    /// Create a new Win32 controller for Windows window control.
+    /// Create a Win32 controller. Pass a null window handle to use the desktop
+    /// or select a window later with a `BindTarget` pipeline action.
     #[cfg(feature = "win32")]
     pub fn new_win32(
         hwnd: *mut c_void,
@@ -345,21 +348,72 @@ impl Controller {
     pub fn new_custom<T: crate::custom_controller::CustomControllerCallback + 'static>(
         callback: T,
     ) -> MaaResult<Self> {
-        let boxed: Box<Box<dyn crate::custom_controller::CustomControllerCallback>> =
-            Box::new(Box::new(callback));
-        let cb_ptr = Box::into_raw(boxed) as *mut c_void;
+        let state: Arc<Box<dyn crate::custom_controller::CustomControllerCallback>> =
+            Arc::new(Box::new(callback));
         let callbacks = crate::custom_controller::get_callbacks();
-        let handle =
-            unsafe { sys::MaaCustomControllerCreate(callbacks as *const _ as *mut _, cb_ptr) };
-
-        NonNull::new(handle).map(Self::new_owned).ok_or_else(|| {
-            unsafe {
-                let _ = Box::from_raw(
-                    cb_ptr as *mut Box<dyn crate::custom_controller::CustomControllerCallback>,
-                );
+        let cb_ptr = Arc::as_ptr(&state).cast_mut().cast();
+        #[cfg(feature = "dynamic")]
+        let library = sys::loaded_library()
+            .ok_or_else(|| MaaError::InvalidArgument("MaaFramework library not loaded".into()))?;
+        #[cfg(not(feature = "dynamic"))]
+        let handle = unsafe {
+            sys::MaaCustomControllerCreateV2(
+                callbacks,
+                cb_ptr,
+                sys::MAA_CUSTOM_CONTROLLER_ABI_VERSION,
+                std::mem::size_of_val(callbacks) as sys::MaaSize,
+            )
+        };
+        #[cfg(feature = "dynamic")]
+        let handle = match &library.MaaCustomControllerCreateV2 {
+            Ok(create) => unsafe {
+                create(
+                    callbacks,
+                    cb_ptr,
+                    sys::MAA_CUSTOM_CONTROLLER_ABI_VERSION,
+                    std::mem::size_of_val(callbacks) as sys::MaaSize,
+                )
+            },
+            // Replay support introduced the exact 21-slot legacy table. Earlier
+            // versions have a different layout and cannot use these callbacks.
+            Err(_) if library.MaaReplayControllerCreate.is_ok() => unsafe {
+                sys::MaaCustomControllerCreate(std::ptr::from_ref(callbacks).cast_mut(), cb_ptr)
+            },
+            Err(_) => {
+                return Err(MaaError::InvalidArgument(
+                    "Incompatible custom controller ABI".into(),
+                ));
             }
-            MaaError::FrameworkError(-1)
-        })
+        };
+        NonNull::new(handle)
+            .map(|ptr| Self::new_with_backing(ptr, Some(state)))
+            .ok_or(MaaError::FrameworkError(-1))
+    }
+
+    /// Load a native control unit from its UTF-8 library path and JSON configuration.
+    ///
+    /// # Safety
+    ///
+    /// Loading the library executes its native code. The caller must ensure
+    /// the library is trusted and implements the MaaFramework control unit ABI.
+    pub unsafe fn new_custom_from_library(
+        library_path: &str,
+        config: &serde_json::Map<String, serde_json::Value>,
+    ) -> MaaResult<Self> {
+        let path = CString::new(library_path)?;
+        let config = CString::new(serde_json::to_string(config)?)?;
+        #[cfg(feature = "dynamic")]
+        let create = sys::loaded_library()
+            .and_then(|lib| lib.MaaCustomControllerCreateFromLibrary.as_ref().ok())
+            .ok_or_else(|| {
+                MaaError::InvalidArgument(
+                    "Native controller libraries are unavailable in this runtime".into(),
+                )
+            })?;
+        #[cfg(not(feature = "dynamic"))]
+        let create = sys::MaaCustomControllerCreateFromLibrary;
+        let handle = unsafe { create(path.as_ptr(), config.as_ptr()) };
+        Self::from_handle(handle)
     }
 
     /// Helper to create controller from raw handle.
@@ -372,18 +426,18 @@ impl Controller {
     }
 
     fn new_owned(handle: NonNull<sys::MaaController>) -> Self {
-        Self::new_with_retained(handle, Vec::new())
+        Self::new_with_backing(handle, None)
     }
 
-    fn new_with_retained(
+    fn new_with_backing(
         handle: NonNull<sys::MaaController>,
-        retained_handles: Vec<Arc<ControllerInner>>,
+        backing: Option<Arc<dyn Send + Sync>>,
     ) -> Self {
         Self {
             inner: Arc::new(ControllerInner {
                 handle,
                 owns_handle: true,
-                _retained_handles: retained_handles,
+                _backing: backing,
                 callbacks: Mutex::new(HashMap::new()),
                 event_sinks: Mutex::new(HashMap::new()),
             }),
@@ -540,6 +594,9 @@ impl Controller {
     }
 
     /// Returns the underlying raw controller handle.
+    ///
+    /// Keep this controller alive while native callers use the handle, including
+    /// any control units they retain from it through the raw C API.
     #[inline]
     pub fn raw(&self) -> *mut sys::MaaController {
         self.inner.handle.as_ptr()
@@ -886,7 +943,7 @@ impl Controller {
         let handle = unsafe { sys::MaaRecordControllerCreate(inner.raw(), c_recording.as_ptr()) };
 
         if let Some(ptr) = NonNull::new(handle) {
-            Ok(Self::new_with_retained(ptr, vec![Arc::clone(&inner.inner)]))
+            Ok(Self::new_with_backing(ptr, Some(inner.inner.clone())))
         } else {
             Err(MaaError::FrameworkError(-1))
         }
@@ -1066,11 +1123,11 @@ impl AdbControllerBuilder {
 
 /// A borrowed reference to a Controller.
 ///
-/// This is a non-owning view that can be used for read-only operations.
-/// It does NOT call destroy when dropped and should only be used while
-/// the underlying Controller is still alive.
+/// A read-only view obtained from a tasker. When Rust owns the bound controller,
+/// the view keeps it alive across subsequent tasker rebindings.
 pub struct ControllerRef<'a> {
     handle: *mut sys::MaaController,
+    _owner: Option<Controller>,
     _marker: std::marker::PhantomData<&'a ()>,
 }
 
@@ -1083,12 +1140,16 @@ impl<'a> std::fmt::Debug for ControllerRef<'a> {
 }
 
 impl<'a> ControllerRef<'a> {
-    pub(crate) fn from_ptr(handle: *mut sys::MaaController) -> Option<Self> {
+    pub(crate) fn from_ptr(
+        handle: *mut sys::MaaController,
+        owner: Option<Controller>,
+    ) -> Option<Self> {
         if handle.is_null() {
             None
         } else {
             Some(Self {
                 handle,
+                _owner: owner,
                 _marker: std::marker::PhantomData,
             })
         }

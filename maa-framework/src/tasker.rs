@@ -96,9 +96,15 @@ impl Tasker {
 
     /// Bind a controller to this tasker.
     pub fn bind_controller(&self, ctrl: &crate::controller::Controller) -> MaaResult<()> {
-        let ret = unsafe { sys::MaaTaskerBindController(self.inner.handle.as_ptr(), ctrl.raw()) };
-        common::check_bool(ret)?;
-        *self.inner.controller.lock().unwrap() = Some(ctrl.clone());
+        let previous = {
+            let mut bound = self.inner.controller.lock().unwrap();
+            let ret =
+                unsafe { sys::MaaTaskerBindController(self.inner.handle.as_ptr(), ctrl.raw()) };
+            common::check_bool(ret)?;
+            bound.replace(ctrl.clone())
+        };
+        // Dropping user-owned callback state may re-enter the tasker.
+        drop(previous);
         Ok(())
     }
 
@@ -795,8 +801,10 @@ impl Tasker {
     /// }
     /// ```
     pub fn controller(&self) -> Option<crate::controller::ControllerRef<'_>> {
+        let bound = self.inner.controller.lock().unwrap();
         let ptr = unsafe { sys::MaaTaskerGetController(self.inner.handle.as_ptr()) };
-        crate::controller::ControllerRef::from_ptr(ptr)
+        let owner = bound.as_ref().filter(|ctrl| ctrl.raw() == ptr).cloned();
+        crate::controller::ControllerRef::from_ptr(ptr, owner)
     }
 
     /// Get the bound resource handle (raw pointer).

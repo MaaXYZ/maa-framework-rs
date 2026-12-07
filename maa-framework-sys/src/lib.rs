@@ -27,6 +27,12 @@ pub use dynamic::*;
 static INSTANCE: once_cell::sync::OnceCell<MaaFramework> = once_cell::sync::OnceCell::new();
 
 #[cfg(feature = "dynamic")]
+/// The loaded runtime and its optional entry points.
+pub fn loaded_library() -> Option<&'static MaaFramework> {
+    INSTANCE.get()
+}
+
+#[cfg(feature = "dynamic")]
 pub struct CompositeLibrary {
     libs: Vec<libloading::Library>,
 }

@@ -105,10 +105,14 @@ impl<'a> Job<'a> {
         self.status() == MaaStatus::PENDING
     }
 
-    /// Returns `true` if the operation has completed (success or failure).
+    /// Returns `true` if the task was cancelled by an external stop.
+    pub fn cancelled(&self) -> bool {
+        self.status().cancelled()
+    }
+
+    /// Returns `true` if the operation reached a terminal status.
     pub fn done(&self) -> bool {
-        let s = self.status();
-        s == MaaStatus::SUCCEEDED || s == MaaStatus::FAILED
+        self.status().done()
     }
 }
 
