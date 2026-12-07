@@ -208,7 +208,7 @@ pub struct InlineRecognition {
 /// When all enabled candidates use DirectHit, MaaFramework skips recognition screenshots.
 /// Without a cached screenshot, coordinate targets use raw values plus offsets,
 /// without normalization or bounds checking. Image-dependent actions capture lazily.
-#[derive(Serialize, Deserialize, Debug, Clone, Default)]
+#[derive(Serialize, Deserialize, Debug, Clone)]
 pub struct DirectHit {
     /// Recognition region. Default: \\[0,0,0,0\\] (full screen).
     #[serde(default = "default_roi_zero")]
@@ -322,7 +322,7 @@ pub struct ColorMatch {
 /// Optical character recognition - finds and reads text.
 ///
 /// Uses OCR model to detect and recognize text in the specified region.
-#[derive(Serialize, Deserialize, Debug, Clone, Default)]
+#[derive(Serialize, Deserialize, Debug, Clone)]
 pub struct OCR {
     /// Expected text patterns (supports regex). Default: match all.
     #[serde(default, deserialize_with = "scalar_or_vec")]
@@ -563,7 +563,7 @@ pub struct StopTask {}
 /// Click/tap action.
 ///
 /// Performs a single tap at the target position.
-#[derive(Serialize, Deserialize, Debug, Clone, Default)]
+#[derive(Serialize, Deserialize, Debug, Clone)]
 pub struct Click {
     /// Click target position. Default: recognized position.
     #[serde(default)]
@@ -812,7 +812,7 @@ pub struct Shell {
 }
 
 /// Screenshot capture action - saves the current screen to a file.
-#[derive(Serialize, Deserialize, Debug, Clone, Default)]
+#[derive(Serialize, Deserialize, Debug, Clone)]
 pub struct Screencap {
     /// Output filename (without extension). Default: empty.
     #[serde(default)]
@@ -882,10 +882,10 @@ pub struct PipelineData {
     #[serde(default = "default_post_delay")]
     pub post_delay: i32,
     /// Wait for screen stability before action.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pre_wait_freezes: Option<WaitFreezes>,
     /// Wait for screen stability after action.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub post_wait_freezes: Option<WaitFreezes>,
     /// Action repeat count. Default: 1.
     #[serde(default = "default_repeat")]
@@ -894,7 +894,7 @@ pub struct PipelineData {
     #[serde(default)]
     pub repeat_delay: i32,
     /// Wait for stability between repeats.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub repeat_wait_freezes: Option<WaitFreezes>,
     /// Maximum successful hits. Default: UINT_MAX.
     #[serde(default = "default_max_hit")]
@@ -999,3 +999,17 @@ fn default_screencap_quality() -> i32 {
 fn default_roi_zero() -> Target {
     Target::Rect((0, 0, 0, 0).into())
 }
+
+/// Implements `Default` from the serde field defaults so the two cannot diverge.
+macro_rules! default_from_serde {
+    ($($ty:ty),*) => {$(
+        impl Default for $ty {
+            fn default() -> Self {
+                serde_json::from_value(Value::Object(Default::default()))
+                    .expect("every field has a serde default")
+            }
+        }
+    )*};
+}
+
+default_from_serde!(DirectHit, OCR, Click, Screencap);

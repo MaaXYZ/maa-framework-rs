@@ -1574,6 +1574,37 @@ fn test_input_auto_up_roundtrip() {
 }
 
 #[test]
+fn test_default_params_override_roundtrip() {
+    use maa_framework::pipeline::{Click, OCR, Screencap};
+    use serde_json::json;
+
+    init_test_env().unwrap();
+    let resource = Resource::new().unwrap();
+
+    let ocr = OCR::default();
+    assert_eq!((ocr.threshold, ocr.order_by.as_str()), (0.3, "Horizontal"));
+    assert_eq!(Click::default().pressure, 1);
+    let screencap = Screencap::default();
+    assert_eq!((screencap.format.as_str(), screencap.quality), ("png", 100));
+
+    resource.override_pipeline(r#"{"Base": {}}"#).unwrap();
+    let mut node = resource.get_node_object("Base").unwrap().unwrap();
+    node.recognition = Recognition::OCR(ocr);
+    node.action = Action::Screencap(screencap);
+    node.pre_wait_freezes = None;
+    node.post_wait_freezes = None;
+    node.repeat_wait_freezes = None;
+    let serialized = serde_json::to_value(&node).unwrap();
+    assert!(serialized.get("pre_wait_freezes").is_none());
+
+    resource
+        .override_pipeline(&json!({ "Rebuilt": serialized }).to_string())
+        .unwrap();
+    let rebuilt = resource.get_node_object("Rebuilt").unwrap().unwrap();
+    assert!(matches!(rebuilt.recognition, Recognition::OCR(o) if o.order_by == "Horizontal"));
+}
+
+#[test]
 fn test_ocr_condition_roundtrip() {
     use serde_json::json;
 
