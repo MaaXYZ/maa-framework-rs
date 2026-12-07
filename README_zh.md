@@ -47,7 +47,7 @@
 
 ```toml
 [dependencies]
-maa-framework = "1"
+maa-framework = "2"
 ```
 
 ### 2. 下载 SDK
@@ -99,7 +99,7 @@ MaaFramework Rust Binding 支持两种链接模式：**静态链接** (默认) �
 - **用法**:
   ```toml
   [dependencies]
-  maa-framework = "1"
+  maa-framework = "2"
   ```
 
 ### 动态链接 (Dynamic)
@@ -110,7 +110,7 @@ MaaFramework Rust Binding 支持两种链接模式：**静态链接** (默认) �
 - **用法**:
   ```toml
   [dependencies]
-  maa-framework = { version = "1", features = ["dynamic"] }
+  maa-framework = { version = "2", features = ["dynamic"] }
   ```
   在代码中：
   ```rust

@@ -47,7 +47,7 @@ Rust bindings for <a href="https://github.com/MaaXYZ/MaaFramework">MaaFramework<
 
 ```toml
 [dependencies]
-maa-framework = "1"
+maa-framework = "2"
 ```
 
 ### 2. Download SDK
@@ -99,7 +99,7 @@ MaaFramework Rust Binding supports two linking modes: **Static** (default) and *
 - **Usage**:
   ```toml
   [dependencies]
-  maa-framework = "1"
+  maa-framework = "2"
   ```
 
 ### Dynamic Linking
@@ -110,7 +110,7 @@ MaaFramework Rust Binding supports two linking modes: **Static** (default) and *
 - **Usage**:
   ```toml
   [dependencies]
-  maa-framework = { version = "1", features = ["dynamic"] }
+  maa-framework = { version = "2", features = ["dynamic"] }
   ```
   And in your code:
   ```rust
