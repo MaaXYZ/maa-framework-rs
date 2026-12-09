@@ -172,8 +172,9 @@ impl Controller {
     /// Create an unconnected controller for an IPC Controller Provider.
     ///
     /// `connection` is the Provider's JSON descriptor containing a loopback TCP
-    /// endpoint and token. Treat it as a credential. The handshake happens
-    /// when you call [`Self::post_connection`].
+    /// endpoint and token. Treat it as a credential. Call [`Self::post_connection`]
+    /// and wait for [`common::MaaStatus::SUCCEEDED`] before binding a tasker or
+    /// issuing operations. The caller manages the external Provider's lifetime.
     pub fn new_ipc(connection: &str) -> MaaResult<Self> {
         Self::ipc_handle(connection).map(Self::new_owned)
     }
@@ -196,6 +197,9 @@ impl Controller {
 
     /// Create an unconnected IPC controller that owns the Windows child session.
     ///
+    /// Call [`Self::post_connection`] and wait for [`common::MaaStatus::SUCCEEDED`]
+    /// before using the controller. It controls the entire child desktop, not an
+    /// individual app window. The IPC protocol does not support `BindTarget`.
     /// Keeps the bundled Provider alive until the last controller or bound
     /// tasker releases it.
     #[cfg(feature = "toolkit")]
@@ -791,10 +795,17 @@ impl Controller {
 
     // === App control ===
 
-    /// Start an application.
+    /// Post a request to start an application.
     ///
-    /// # Arguments
-    /// * `intent` - Package name or activity (ADB), executable path or command line (Win32).
+    /// `intent` is a package name or activity for ADB and an executable path or
+    /// command line for native Win32. An IPC Provider defines the format it accepts.
+    /// With the bundled Windows Provider, pass a Windows command line that runs in
+    /// the Provider's session. Prefer an absolute executable path and double-quote
+    /// paths with spaces.
+    ///
+    /// Check the operation ID with [`Self::wait`]. A Provider's rejection produces
+    /// [`common::MaaStatus::FAILED`]. Success from the bundled Windows Provider means
+    /// the process started, not that its window is ready.
     pub fn post_start_app(&self, intent: &str) -> MaaResult<common::MaaId> {
         let c_intent = CString::new(intent)?;
         let id = unsafe {
@@ -803,11 +814,16 @@ impl Controller {
         Ok(id)
     }
 
-    /// Stop an application.
+    /// Post a request to stop an application.
     ///
-    /// # Arguments
-    /// * `intent` - Package name (ADB), process name (Win32). An empty string on Win32
-    ///   stops the process associated with the controller's window.
+    /// `intent` is a package name for ADB and a process name for native Win32.
+    /// For native Win32, an empty string stops the controller's window process.
+    /// An IPC Provider defines the format it accepts. With the bundled Windows
+    /// Provider, pass an executable name such as `Example.exe`, not an empty string
+    /// or full path. It can stop multiple matches, all in its own Windows session.
+    ///
+    /// Check the operation ID with [`Self::wait`]. An IPC Provider's rejection
+    /// produces [`common::MaaStatus::FAILED`], not a Rust error from this call.
     pub fn post_stop_app(&self, intent: &str) -> MaaResult<common::MaaId> {
         let c_intent = CString::new(intent)?;
         let id =

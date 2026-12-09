@@ -9,7 +9,9 @@ use std::sync::Once;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 /// Owns the bundled Windows Provider and its RDP child desktop.
-/// Dropping this handle stops the Provider and disconnects the desktop.
+/// Dropping the session stops the Provider and disconnects the desktop without
+/// logging out or closing apps. Teardown waits for the native Provider to exit,
+/// so release the last session owner on a worker thread if the UI must stay responsive.
 #[cfg(feature = "toolkit")]
 pub struct Win32ChildSession {
     handle: std::ptr::NonNull<sys::MaaToolkitWin32ChildSession>,
@@ -59,6 +61,8 @@ impl Win32ChildSession {
     }
 
     /// The descriptor contains a per-launch token and should not be logged or persisted.
+    /// If you pass it directly to [`crate::controller::Controller::new_ipc`], keep
+    /// this session alive until the controller is no longer in use.
     pub fn connection(&self) -> &str {
         &self.connection
     }

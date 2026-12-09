@@ -767,12 +767,32 @@ pub enum Win32TargetMethod {
     Desktop,
 }
 
-/// App control action - for StartApp/StopApp.
+/// App target for [`Action::StartApp`] and [`Action::StopApp`].
+///
+/// ```
+/// use maa_framework::pipeline::{Action, App};
+/// use serde_json::json;
+///
+/// let command = r#""C:\Program Files\Example\Example.exe" --windowed"#;
+/// let start = Action::StartApp(App { package: command.into() });
+/// let stop = Action::StopApp(App { package: "Example.exe".into() });
+/// assert_eq!(serde_json::to_value(start).unwrap(),
+///            json!({"type": "StartApp", "param": {"package": command}}));
+/// assert_eq!(serde_json::to_value(stop).unwrap(),
+///            json!({"type": "StopApp", "param": {"package": "Example.exe"}}));
+/// ```
 #[derive(Serialize, Deserialize, Debug, Clone)]
 pub struct App {
-    /// Package name or activity on ADB (e.g., "com.example.app"). Required.
-    /// On Win32, StartApp accepts an executable path or command line; StopApp accepts
-    /// a process name, or an empty string to stop the controller's window process.
+    /// App target passed to the active controller. The field is required.
+    ///
+    /// On ADB, use a package name or activity. On native Win32, `StartApp` takes
+    /// an executable path or command line and `StopApp` takes a process name or
+    /// an empty string for the controller's window process.
+    ///
+    /// With IPC, the Provider defines what this string means. The bundled Windows
+    /// Provider takes a Windows command line for `StartApp` and an executable
+    /// name (not a full path or empty string) for `StopApp`. Both actions run in
+    /// the Provider's session.
     pub package: String,
 }
 
