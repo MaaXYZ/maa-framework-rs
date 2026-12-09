@@ -2326,16 +2326,58 @@ fn test_list_buffers() {
 }
 
 #[test]
+fn harmonyos_controller_builder() {
+    use maa_framework::controller::HarmonyOSControllerBuilder;
+    use maa_framework::{HarmonyOSInputMethod, HarmonyOSScreencapMethod};
+
+    init_test_env().unwrap();
+    let hdc = HarmonyOSControllerBuilder::new("hdc").build().unwrap();
+    assert!(!hdc.connected());
+    let info = hdc.info().unwrap();
+    assert_eq!(info["hdc_serial"], "");
+    assert_eq!(
+        info["screencap_methods"],
+        HarmonyOSScreencapMethod::DEFAULT.bits()
+    );
+    assert_eq!(info["input_methods"], HarmonyOSInputMethod::DEFAULT.bits());
+    assert_eq!(info["config"], serde_json::json!({}));
+    assert_eq!(info["agent_path"], "");
+
+    let hdc = HarmonyOSControllerBuilder::new("hdc")
+        .serial("test-device")
+        .screencap_methods(HarmonyOSScreencapMethod::SCREEN_CAP)
+        .input_methods(HarmonyOSInputMethod::NONE)
+        .build()
+        .unwrap();
+    let info = hdc.info().unwrap();
+    assert_eq!(info["hdc_serial"], "test-device");
+    assert_eq!(
+        info["screencap_methods"],
+        HarmonyOSScreencapMethod::SCREEN_CAP.bits()
+    );
+    assert_eq!(info["input_methods"], HarmonyOSInputMethod::NONE.bits());
+}
+
+#[test]
 fn framework_61_controllers() {
     init_test_env().unwrap();
-    let hdc =
-        Controller::new_harmonyos("hdc", "", Default::default(), Default::default(), "{}", "")
-            .unwrap();
+    let hdc = Controller::new_harmonyos(
+        "hdc",
+        "",
+        Default::default(),
+        Default::default(),
+        r#"{"example":true}"#,
+        "example-agent",
+    )
+    .unwrap();
     assert!(!hdc.connected());
-    assert!(
-        Controller::new_harmonyos("hdc", "", Default::default(), Default::default(), "[]", "")
-            .is_err()
-    );
+    let info = hdc.info().unwrap();
+    assert_eq!(info["config"], serde_json::json!({"example": true}));
+    assert_eq!(info["agent_path"], "example-agent");
+    assert!(matches!(
+        Controller::new_harmonyos("hdc", "", Default::default(), Default::default(), "[]", ""),
+        Err(maa_framework::MaaError::InvalidConfig(_))
+    ));
     assert!(Controller::new_ipc("{}").is_err());
     let error = Controller::new_ipc("test-token\0").unwrap_err();
     assert!(matches!(error, maa_framework::MaaError::InvalidArgument(_)));

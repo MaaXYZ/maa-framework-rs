@@ -125,10 +125,14 @@ impl Controller {
 
     /// Create an unconnected HarmonyOS controller using the supplied HDC executable.
     ///
-    /// An empty serial selects the only attached device. Pass `"{}"` for `config`
-    /// and `""` for `agent_path` unless needed by a newer runtime. Independent
-    /// touch down/move/up and key down/up are not supported. MaaFramework does
-    /// not distribute HDC.
+    /// Prefer [`HarmonyOSControllerBuilder`] for the standard options. This
+    /// constructor allows overriding `config` and `agent_path`, which are
+    /// reserved in MaaFramework 6.1. `config` must be a JSON object or this
+    /// returns [`MaaError::InvalidConfig`].
+    ///
+    /// An empty serial selects the only attached device. Independent touch
+    /// down/move/up and key down/up are not supported. MaaFramework does not
+    /// distribute HDC.
     pub fn new_harmonyos(
         hdc_path: &str,
         serial: &str,
@@ -137,6 +141,9 @@ impl Controller {
         config: &str,
         agent_path: &str,
     ) -> MaaResult<Self> {
+        serde_json::from_str::<serde_json::Map<String, serde_json::Value>>(config).map_err(
+            |_| MaaError::InvalidConfig("HarmonyOS config must be a JSON object".into()),
+        )?;
         let path = CString::new(hdc_path)?;
         let serial = CString::new(serial)?;
         let config = CString::new(config)?;
@@ -1193,6 +1200,72 @@ impl AdbControllerBuilder {
             self.input_methods,
             &self.config,
             &self.agent_path,
+        )
+    }
+}
+
+/// Builds a HarmonyOS controller with the default HDC capture and input methods.
+///
+/// You must supply the HDC executable. By default, the controller selects the
+/// only attached device and passes an empty JSON object and empty agent path
+/// for the reserved runtime options.
+///
+/// ```no_run
+/// # fn main() -> maa_framework::MaaResult<()> {
+/// use maa_framework::controller::HarmonyOSControllerBuilder;
+///
+/// # #[cfg(feature = "dynamic")]
+/// # maa_framework::load_library(std::path::Path::new("MaaFramework.dll"))
+/// #     .expect("load MaaFramework");
+/// let controller = HarmonyOSControllerBuilder::new("hdc").build()?;
+/// # Ok(())
+/// # }
+/// ```
+pub struct HarmonyOSControllerBuilder {
+    hdc_path: String,
+    serial: String,
+    screencap_methods: common::HarmonyOSScreencapMethod,
+    input_methods: common::HarmonyOSInputMethod,
+}
+
+impl HarmonyOSControllerBuilder {
+    /// Use the supplied HDC executable.
+    pub fn new(hdc_path: &str) -> Self {
+        Self {
+            hdc_path: hdc_path.to_owned(),
+            serial: String::new(),
+            screencap_methods: Default::default(),
+            input_methods: Default::default(),
+        }
+    }
+
+    /// Select a device by serial. An empty serial selects the only attached device.
+    pub fn serial(mut self, serial: &str) -> Self {
+        self.serial = serial.to_owned();
+        self
+    }
+
+    /// Set the permitted screencap methods.
+    pub fn screencap_methods(mut self, methods: common::HarmonyOSScreencapMethod) -> Self {
+        self.screencap_methods = methods;
+        self
+    }
+
+    /// Set the permitted input methods.
+    pub fn input_methods(mut self, methods: common::HarmonyOSInputMethod) -> Self {
+        self.input_methods = methods;
+        self
+    }
+
+    /// Create the unconnected controller. Call [`Controller::post_connection`] to connect.
+    pub fn build(self) -> MaaResult<Controller> {
+        Controller::new_harmonyos(
+            &self.hdc_path,
+            &self.serial,
+            self.screencap_methods,
+            self.input_methods,
+            "{}",
+            "",
         )
     }
 }
