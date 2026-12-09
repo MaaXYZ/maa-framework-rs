@@ -123,6 +123,79 @@ impl Controller {
         }
     }
 
+    /// Create an unconnected HarmonyOS controller using the supplied HDC executable.
+    ///
+    /// An empty serial selects the only attached device. Pass `"{}"` for `config`
+    /// and `""` for `agent_path` unless needed by a newer runtime. Independent
+    /// touch down/move/up and key down/up are not supported.
+    pub fn new_harmonyos(
+        hdc_path: &str,
+        serial: &str,
+        screencap: common::HarmonyOSScreencapMethod,
+        input: common::HarmonyOSInputMethod,
+        config: &str,
+        agent_path: &str,
+    ) -> MaaResult<Self> {
+        let path = CString::new(hdc_path)?;
+        let serial = CString::new(serial)?;
+        let config = CString::new(config)?;
+        let agent = CString::new(agent_path)?;
+        #[cfg(feature = "dynamic")]
+        let create = sys::loaded_library()
+            .and_then(|lib| lib.MaaHarmonyOSControllerCreate.as_ref().ok())
+            .ok_or_else(|| {
+                MaaError::InvalidArgument("HarmonyOS is unavailable in this runtime".into())
+            })?;
+        #[cfg(not(feature = "dynamic"))]
+        let create = sys::MaaHarmonyOSControllerCreate;
+        let handle = unsafe {
+            create(
+                path.as_ptr(),
+                serial.as_ptr(),
+                screencap.bits(),
+                input.bits(),
+                config.as_ptr(),
+                agent.as_ptr(),
+            )
+        };
+        Self::from_handle(handle)
+    }
+
+    /// Create an unconnected controller for an IPC Controller Provider.
+    ///
+    /// `connection` is the Provider's JSON descriptor containing a loopback TCP
+    /// endpoint and token. Treat it as a credential. The handshake happens when
+    /// the controller connects.
+    pub fn new_ipc(connection: &str) -> MaaResult<Self> {
+        Self::ipc_handle(connection).map(Self::new_owned)
+    }
+
+    fn ipc_handle(connection: &str) -> MaaResult<NonNull<sys::MaaController>> {
+        // NulError retains its input, which would expose the token through Debug.
+        let connection = CString::new(connection).map_err(|_| {
+            MaaError::InvalidArgument("IPC connection descriptor contains a NUL byte".into())
+        })?;
+        #[cfg(feature = "dynamic")]
+        let create = sys::loaded_library()
+            .and_then(|lib| lib.MaaIpcControllerCreate.as_ref().ok())
+            .ok_or_else(|| {
+                MaaError::InvalidArgument("IPC is unavailable in this runtime".into())
+            })?;
+        #[cfg(not(feature = "dynamic"))]
+        let create = sys::MaaIpcControllerCreate;
+        NonNull::new(unsafe { create(connection.as_ptr()) }).ok_or(MaaError::FrameworkError(-1))
+    }
+
+    /// Create an unconnected IPC controller that owns the Windows child session.
+    ///
+    /// Keeps the bundled Provider alive until the last controller or bound
+    /// tasker releases it.
+    #[cfg(feature = "toolkit")]
+    pub fn from_win32_child_session(session: crate::toolkit::Win32ChildSession) -> MaaResult<Self> {
+        let handle = Self::ipc_handle(session.connection())?;
+        Ok(Self::new_with_backing(handle, Some(Arc::new(session))))
+    }
+
     /// Create a Win32 controller. Pass a null window handle to use the desktop
     /// or select a window later with a `BindTarget` pipeline action.
     #[cfg(feature = "win32")]

@@ -2324,3 +2324,25 @@ fn test_list_buffers() {
     images.clear().unwrap();
     assert!(images.is_empty());
 }
+
+#[test]
+fn framework_61_controllers() {
+    init_test_env().unwrap();
+    let hdc =
+        Controller::new_harmonyos("hdc", "", Default::default(), Default::default(), "{}", "")
+            .unwrap();
+    assert!(!hdc.connected());
+    assert!(
+        Controller::new_harmonyos("hdc", "", Default::default(), Default::default(), "[]", "")
+            .is_err()
+    );
+    assert!(Controller::new_ipc("{}").is_err());
+    let error = Controller::new_ipc("test-token\0").unwrap_err();
+    assert!(matches!(error, maa_framework::MaaError::InvalidArgument(_)));
+    assert!(!format!("{error:?}").contains("test-token"));
+    let ipc =
+        Controller::new_ipc(r#"{"endpoint":"tcp://127.0.0.1:12345","token":"test"}"#).unwrap();
+    assert!(!ipc.connected());
+    #[cfg(not(windows))]
+    assert!(maa_framework::toolkit::Win32ChildSession::start().is_err());
+}

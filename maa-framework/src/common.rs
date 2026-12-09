@@ -495,6 +495,41 @@ pub struct LinuxControllerConfig {
     pub use_win32_vk_code: Option<bool>,
 }
 
+bitflags::bitflags! {
+    /// HarmonyOS HDC screencap methods.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+    pub struct HarmonyOSScreencapMethod: u64 {
+        const NONE = sys::MaaHarmonyOSScreencapMethod_None as u64;
+        const SNAPSHOT_DISPLAY_AND_RECV = sys::MaaHarmonyOSScreencapMethod_SnapshotDisplayAndRecv as u64;
+        const SCREEN_CAP = sys::MaaHarmonyOSScreencapMethod_ScreenCap as u64;
+        const ALL = sys::MaaHarmonyOSScreencapMethod_All as u64;
+        const DEFAULT = sys::MaaHarmonyOSScreencapMethod_Default as u64;
+    }
+}
+
+impl Default for HarmonyOSScreencapMethod {
+    fn default() -> Self {
+        Self::DEFAULT
+    }
+}
+
+bitflags::bitflags! {
+    /// HarmonyOS HDC input methods.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+    pub struct HarmonyOSInputMethod: u64 {
+        const NONE = sys::MaaHarmonyOSInputMethod_None as u64;
+        const HDC_SHELL = sys::MaaHarmonyOSInputMethod_HdcShell as u64;
+        const ALL = sys::MaaHarmonyOSInputMethod_All as u64;
+        const DEFAULT = sys::MaaHarmonyOSInputMethod_Default as u64;
+    }
+}
+
+impl Default for HarmonyOSInputMethod {
+    fn default() -> Self {
+        Self::DEFAULT
+    }
+}
+
 // ============================================================================
 // iOS Controller Methods
 // ============================================================================

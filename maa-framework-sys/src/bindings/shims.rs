@@ -61,10 +61,12 @@ shim ! (MaaResourceGetCustomActionList (res : * const MaaResource , buffer : * m
 shim ! (MaaResourceGetDefaultRecognitionParam (res : * const MaaResource , reco_type : * const :: std :: os :: raw :: c_char , buffer : * mut MaaStringBuffer) -> MaaBool) ;
 shim ! (MaaResourceGetDefaultActionParam (res : * const MaaResource , action_type : * const :: std :: os :: raw :: c_char , buffer : * mut MaaStringBuffer) -> MaaBool) ;
 shim ! (MaaAdbControllerCreate (adb_path : * const :: std :: os :: raw :: c_char , address : * const :: std :: os :: raw :: c_char , screencap_methods : MaaAdbScreencapMethod , input_methods : MaaAdbInputMethod , config : * const :: std :: os :: raw :: c_char , agent_path : * const :: std :: os :: raw :: c_char) -> * mut MaaController) ;
+shim ! (MaaHarmonyOSControllerCreate (hdc_path : * const :: std :: os :: raw :: c_char , hdc_serial : * const :: std :: os :: raw :: c_char , screencap_methods : MaaHarmonyOSScreencapMethod , input_methods : MaaHarmonyOSInputMethod , config : * const :: std :: os :: raw :: c_char , agent_path : * const :: std :: os :: raw :: c_char) -> * mut MaaController) ;
 shim ! (MaaIOSControllerCreate (udid : * const :: std :: os :: raw :: c_char , screencap_methods : MaaIOSScreencapMethod , connection_method : MaaIOSConnectionMethod , config_json : * const :: std :: os :: raw :: c_char) -> * mut MaaController) ;
 shim ! (MaaWin32ControllerCreate (hWnd : * mut :: std :: os :: raw :: c_void , screencap_method : MaaWin32ScreencapMethod , mouse_method : MaaWin32InputMethod , keyboard_method : MaaWin32InputMethod) -> * mut MaaController) ;
 shim ! (MaaMacOSControllerCreate (window_id : u32 , screencap_method : MaaMacOSScreencapMethod , input_method : MaaMacOSInputMethod) -> * mut MaaController) ;
 shim ! (MaaAndroidNativeControllerCreate (config_json : * const :: std :: os :: raw :: c_char) -> * mut MaaController) ;
+shim ! (MaaIpcControllerCreate (connection : * const :: std :: os :: raw :: c_char) -> * mut MaaController) ;
 shim ! (MaaCustomControllerCreate (controller : * mut MaaCustomControllerCallbacks , controller_arg : * mut :: std :: os :: raw :: c_void) -> * mut MaaController) ;
 shim ! (MaaCustomControllerCreateV2 (controller : * const MaaCustomControllerCallbacks , controller_arg : * mut :: std :: os :: raw :: c_void , abi_version : u32 , struct_size : MaaSize) -> * mut MaaController) ;
 shim ! (MaaCustomControllerCreateFromLibrary (library_path : * const :: std :: os :: raw :: c_char , config_json : * const :: std :: os :: raw :: c_char) -> * mut MaaController) ;
@@ -250,6 +252,8 @@ shim ! (MaaToolkitPortalHelperGetPipeWireFD (helper : * mut MaaToolkitPortalHelp
 shim ! (MaaToolkitPortalHelperGetPipeWireNodeID (helper : * mut MaaToolkitPortalHelper) -> u32) ;
 shim ! (MaaToolkitPortalHelperGetRestoreToken (helper : * mut MaaToolkitPortalHelper) -> * const :: std :: os :: raw :: c_char) ;
 shim ! (MaaToolkitPortalHelperSetRestoreToken (helper : * mut MaaToolkitPortalHelper , token : * const :: std :: os :: raw :: c_char) -> ()) ;
+shim ! (MaaToolkitWin32ChildSessionStartProvider (connection : * mut MaaStringBuffer) -> * mut MaaToolkitWin32ChildSession) ;
+shim ! (MaaToolkitWin32ChildSessionDestroy (session : * mut MaaToolkitWin32ChildSession) -> ()) ;
 shim ! (MaaToolkitGamescopeInstanceListCreate () -> * mut MaaToolkitGamescopeInstanceList) ;
 shim ! (MaaToolkitGamescopeInstanceListDestroy (handle : * mut MaaToolkitGamescopeInstanceList) -> ()) ;
 shim ! (MaaToolkitGamescopeInstanceFindAll (buffer : * mut MaaToolkitGamescopeInstanceList) -> MaaBool) ;
