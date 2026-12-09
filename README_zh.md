@@ -78,6 +78,10 @@ my-project/
 
 或设置 `MAA_SDK_PATH` 环境变量。
 
+HarmonyOS、IPC 和 Windows 子会话需要使用
+[MaaFramework v6.1.0-beta.1 SDK](https://github.com/MaaXYZ/MaaFramework/releases/tag/v6.1.0-beta.1)
+或启用了相应后端的兼容新版。
+
 ### 4. 构建运行
 
 ```bash

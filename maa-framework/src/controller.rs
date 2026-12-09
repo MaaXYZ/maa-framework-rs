@@ -127,7 +127,8 @@ impl Controller {
     ///
     /// An empty serial selects the only attached device. Pass `"{}"` for `config`
     /// and `""` for `agent_path` unless needed by a newer runtime. Independent
-    /// touch down/move/up and key down/up are not supported.
+    /// touch down/move/up and key down/up are not supported. MaaFramework does
+    /// not distribute HDC.
     pub fn new_harmonyos(
         hdc_path: &str,
         serial: &str,
@@ -164,8 +165,8 @@ impl Controller {
     /// Create an unconnected controller for an IPC Controller Provider.
     ///
     /// `connection` is the Provider's JSON descriptor containing a loopback TCP
-    /// endpoint and token. Treat it as a credential. The handshake happens when
-    /// the controller connects.
+    /// endpoint and token. Treat it as a credential. The handshake happens
+    /// when you call [`Self::post_connection`].
     pub fn new_ipc(connection: &str) -> MaaResult<Self> {
         Self::ipc_handle(connection).map(Self::new_owned)
     }
@@ -596,6 +597,9 @@ impl Controller {
 
     /// Post a shell command execution on controllers that support shell access.
     ///
+    /// On HarmonyOS, success means HDC completed the transport. It does not
+    /// reflect the exit status of the command on the device.
+    ///
     /// # Arguments
     /// * `cmd` - Shell command to execute
     /// * `timeout` - Timeout in milliseconds
@@ -820,8 +824,9 @@ impl Controller {
 
     /// Post an inactive request to the controller.
     ///
-    /// For Win32 controllers, this restores window position (removes topmost) and unblocks user input.
-    /// For other controllers, this is a no-op that always succeeds.
+    /// Win32 restores window position (removes topmost) and unblocks user input.
+    /// HarmonyOS attempts temporary-file cleanup without disconnecting. Other
+    /// controllers do nothing.
     pub fn post_inactive(&self) -> MaaResult<common::MaaId> {
         let id = unsafe { sys::MaaControllerPostInactive(self.inner.handle.as_ptr()) };
         Ok(id)

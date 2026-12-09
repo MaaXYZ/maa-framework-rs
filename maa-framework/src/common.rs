@@ -495,8 +495,13 @@ pub struct LinuxControllerConfig {
     pub use_win32_vk_code: Option<bool>,
 }
 
+// ============================================================================
+// HarmonyOS Controller Methods
+// ============================================================================
+
 bitflags::bitflags! {
-    /// HarmonyOS HDC screencap methods.
+    /// HarmonyOS HDC screencap methods. The default tries snapshot display
+    /// first and falls back to screencap for each capture.
     #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
     pub struct HarmonyOSScreencapMethod: u64 {
         const NONE = sys::MaaHarmonyOSScreencapMethod_None as u64;

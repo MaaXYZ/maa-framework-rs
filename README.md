@@ -78,6 +78,10 @@ my-project/
 
 Or set `MAA_SDK_PATH` environment variable.
 
+For HarmonyOS, IPC, and Windows child-session support, use the
+[MaaFramework v6.1.0-beta.1 SDK](https://github.com/MaaXYZ/MaaFramework/releases/tag/v6.1.0-beta.1)
+or a compatible newer build with those backends enabled.
+
 ### 4. Build & Run
 
 ```bash

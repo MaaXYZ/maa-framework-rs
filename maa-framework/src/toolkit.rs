@@ -9,20 +9,28 @@ use std::sync::Once;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 /// Owns the bundled Windows Provider and its RDP child desktop.
+/// Dropping this handle stops the Provider and disconnects the desktop.
+#[cfg(feature = "toolkit")]
 pub struct Win32ChildSession {
     handle: std::ptr::NonNull<sys::MaaToolkitWin32ChildSession>,
     connection: String,
 }
 
 // The native handle owns its own apartment thread. Only Drop touches it after startup.
+#[cfg(feature = "toolkit")]
 unsafe impl Send for Win32ChildSession {}
+#[cfg(feature = "toolkit")]
 unsafe impl Sync for Win32ChildSession {}
 
+#[cfg(feature = "toolkit")]
 impl Win32ChildSession {
     /// Start the Provider on the current user's Windows RDP child desktop.
     ///
     /// Call from a worker thread because Windows may prompt for sign-in.
+    /// Requires `MaaControllerProvider.exe` alongside `MaaToolkit.dll`.
     /// Returns an error if the runtime or platform does not support child sessions.
+    /// Use [`crate::controller::Controller::from_win32_child_session`] to let
+    /// the resulting controller keep this session alive.
     pub fn start() -> MaaResult<Self> {
         #[cfg(feature = "dynamic")]
         if !sys::loaded_library().is_some_and(|lib| {
@@ -56,6 +64,7 @@ impl Win32ChildSession {
     }
 }
 
+#[cfg(feature = "toolkit")]
 impl Drop for Win32ChildSession {
     fn drop(&mut self) {
         // The native destructor waits for the Provider's worker thread to stop.
