@@ -233,6 +233,7 @@ impl Controller {
     /// MaaFramework v6.1.0-beta.2 or newer and macOS Accessibility permission.
     /// It targets native iOS apps without PlayCover, supports background
     /// gestures for contact 0 only, and does not support scrolling or hovering.
+    /// ScreenCaptureKit requires macOS 14 or newer and separate Screen Recording permission.
     ///
     /// ```no_run
     /// use maa_framework::{controller::Controller, sys};

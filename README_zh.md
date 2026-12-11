@@ -85,7 +85,8 @@ HarmonyOS、IPC 和 Windows 子会话需要使用
 在 macOS 上，不通过 PlayCover 即可向原生运行的 iOS 应用发送实验性的后台手势。
 调用 `Controller::new_macos` 时将 `sys::MaaMacOSInputMethod_Gesture.into()` 作为输入方式，
 使用 [MaaFramework v6.1.0-beta.2 SDK](https://github.com/MaaXYZ/MaaFramework/releases/tag/v6.1.0-beta.2)
-或更新版本，并授予辅助功能权限。仅支持触点 0。
+或更新版本。手势输入需要辅助功能权限，仅支持触点 0。使用 ScreenCaptureKit 截图时，
+还需单独授予屏幕录制权限，并使用 macOS 14 或更新版本。
 
 ### 4. 构建运行
 
