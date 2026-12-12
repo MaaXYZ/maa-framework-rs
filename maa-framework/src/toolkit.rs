@@ -35,13 +35,19 @@ impl Win32ChildSession {
     /// the resulting controller keep this session alive.
     pub fn start() -> MaaResult<Self> {
         #[cfg(feature = "dynamic")]
-        if !sys::loaded_library().is_some_and(|lib| {
-            lib.MaaToolkitWin32ChildSessionStartProvider.is_ok()
-                && lib.MaaToolkitWin32ChildSessionDestroy.is_ok()
-        }) {
-            return Err(MaaError::InvalidArgument(
-                "Child sessions require MaaToolkit 6.1".into(),
-            ));
+        {
+            let lib = sys::loaded_library().ok_or_else(|| {
+                MaaError::InvalidArgument("MaaFramework library not loaded".into())
+            })?;
+            // Check IPC up front so the sign-in prompt is not wasted on a Provider no controller can use.
+            if lib.MaaToolkitWin32ChildSessionStartProvider.is_err()
+                || lib.MaaToolkitWin32ChildSessionDestroy.is_err()
+                || lib.MaaIpcControllerCreate.is_err()
+            {
+                return Err(MaaError::InvalidArgument(
+                    "Child sessions require MaaFramework 6.1 with IPC".into(),
+                ));
+            }
         }
         let buffer = crate::buffer::MaaStringBuffer::new()?;
         let handle = std::ptr::NonNull::new(unsafe {

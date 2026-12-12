@@ -33,6 +33,6 @@ fn optional_controllers_report_an_unloaded_runtime() {
     #[cfg(feature = "toolkit")]
     assert!(matches!(
         maa_framework::toolkit::Win32ChildSession::start(),
-        Err(MaaError::InvalidArgument(_))
+        Err(MaaError::InvalidArgument(message)) if message.contains("not loaded")
     ));
 }
