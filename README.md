@@ -82,6 +82,14 @@ For HarmonyOS, IPC, and Windows child-session support, use the
 [MaaFramework v6.1.0-beta.1 SDK](https://github.com/MaaXYZ/MaaFramework/releases/tag/v6.1.0-beta.1)
 or a compatible newer build with those backends enabled.
 
+For experimental background gesture input to native iOS apps on macOS without
+PlayCover, pass `sys::MaaMacOSInputMethod_Gesture.into()` to
+`Controller::new_macos`. Use the
+[MaaFramework v6.1.0-beta.2 SDK](https://github.com/MaaXYZ/MaaFramework/releases/tag/v6.1.0-beta.2)
+or newer. Grant Accessibility permission for Gesture input and separate Screen
+Recording permission for ScreenCaptureKit (macOS 14 or newer). Only contact 0
+is supported.
+
 ### 4. Build & Run
 
 ```bash

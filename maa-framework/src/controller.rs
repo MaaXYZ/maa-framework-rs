@@ -224,12 +224,31 @@ impl Controller {
         Self::from_handle(handle)
     }
 
-    /// Create a new macOS controller for native macOS window control.
+    /// Create a macOS controller for a native window, including iOS apps running on macOS.
     ///
-    /// # Arguments
-    /// * `window_id` - Target `CGWindowID` (use `0` for desktop)
-    /// * `screencap_method` - macOS screenshot method
-    /// * `input_method` - macOS input method
+    /// `window_id` is the target `CGWindowID` (`0` selects the desktop).
+    /// Select a single screencap method and a single input method.
+    ///
+    /// The experimental `MaaMacOSInputMethod_Gesture` input method requires
+    /// MaaFramework v6.1.0-beta.2 or newer and macOS Accessibility permission.
+    /// It targets native iOS apps without PlayCover, supports background
+    /// gestures for contact 0 only, and does not support scrolling or hovering.
+    /// ScreenCaptureKit requires macOS 14 or newer and separate Screen Recording permission.
+    ///
+    /// ```no_run
+    /// use maa_framework::{controller::Controller, sys};
+    ///
+    /// # fn connect(window_id: u32) -> maa_framework::MaaResult<()> {
+    /// let controller = Controller::new_macos(
+    ///     window_id,
+    ///     sys::MaaMacOSScreencapMethod_ScreenCaptureKit.into(),
+    ///     sys::MaaMacOSInputMethod_Gesture.into(),
+    /// )?;
+    /// let id = controller.post_connection()?;
+    /// assert!(controller.wait(id).succeeded());
+    /// # Ok(())
+    /// # }
+    /// ```
     pub fn new_macos(
         window_id: u32,
         screencap_method: sys::MaaMacOSScreencapMethod,

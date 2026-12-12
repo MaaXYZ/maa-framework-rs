@@ -520,7 +520,7 @@ pub struct Or {
 /// - [`StopTask`] - Stop current task
 /// - [`Scroll`] - Mouse wheel scroll
 /// - [`Command`] - Execute local command
-/// - [`Shell`] - Execute ADB shell command
+/// - [`Shell`] - Execute a shell command on a supported controller
 /// - [`Screencap`] - Save screenshot to file
 /// - `Custom` - User-defined action
 #[derive(Serialize, Deserialize, Debug, Clone)]
@@ -829,7 +829,8 @@ pub struct Command {
     pub detach: bool,
 }
 
-/// Execute ADB shell command action.
+/// Execute a shell command on an ADB or HarmonyOS controller, or a custom
+/// controller that implements shell.
 #[derive(Serialize, Deserialize, Debug, Clone)]
 pub struct Shell {
     /// Shell command to execute. Required.
