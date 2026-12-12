@@ -8,6 +8,74 @@ use std::path::{Path, PathBuf};
 use std::sync::Once;
 use std::sync::atomic::{AtomicBool, Ordering};
 
+/// Owns the bundled Windows Provider and its RDP child desktop.
+/// Dropping the session stops the Provider and disconnects the desktop without
+/// logging out or closing apps. Teardown waits for the native Provider to exit,
+/// so release the last session owner on a worker thread if the UI must stay responsive.
+#[cfg(feature = "toolkit")]
+pub struct Win32ChildSession {
+    handle: std::ptr::NonNull<sys::MaaToolkitWin32ChildSession>,
+    connection: String,
+}
+
+// The native handle owns its own apartment thread. Only Drop touches it after startup.
+#[cfg(feature = "toolkit")]
+unsafe impl Send for Win32ChildSession {}
+#[cfg(feature = "toolkit")]
+unsafe impl Sync for Win32ChildSession {}
+
+#[cfg(feature = "toolkit")]
+impl Win32ChildSession {
+    /// Start the Provider on the current user's Windows RDP child desktop.
+    ///
+    /// Call from a worker thread because Windows may prompt for sign-in.
+    /// Requires `MaaControllerProvider.exe` alongside `MaaToolkit.dll`.
+    /// Returns an error if the runtime or platform does not support child sessions.
+    /// Use [`crate::controller::Controller::from_win32_child_session`] to let
+    /// the resulting controller keep this session alive.
+    pub fn start() -> MaaResult<Self> {
+        #[cfg(feature = "dynamic")]
+        if !sys::loaded_library().is_some_and(|lib| {
+            lib.MaaToolkitWin32ChildSessionStartProvider.is_ok()
+                && lib.MaaToolkitWin32ChildSessionDestroy.is_ok()
+        }) {
+            return Err(MaaError::InvalidArgument(
+                "Child sessions require MaaToolkit 6.1".into(),
+            ));
+        }
+        let buffer = crate::buffer::MaaStringBuffer::new()?;
+        let handle = std::ptr::NonNull::new(unsafe {
+            sys::MaaToolkitWin32ChildSessionStartProvider(buffer.raw())
+        })
+        .ok_or(MaaError::DeviceConnectionFailed)?;
+        let mut session = Self {
+            handle,
+            connection: String::new(),
+        };
+        let connection = std::str::from_utf8(buffer.as_bytes())?;
+        if connection.is_empty() {
+            return Err(MaaError::DeviceConnectionFailed);
+        }
+        session.connection = connection.to_owned();
+        Ok(session)
+    }
+
+    /// The descriptor contains a per-launch token and should not be logged or persisted.
+    /// If you pass it directly to [`crate::controller::Controller::new_ipc`], keep
+    /// this session alive until the controller is no longer in use.
+    pub fn connection(&self) -> &str {
+        &self.connection
+    }
+}
+
+#[cfg(feature = "toolkit")]
+impl Drop for Win32ChildSession {
+    fn drop(&mut self) {
+        // The native destructor waits for the Provider's worker thread to stop.
+        unsafe { sys::MaaToolkitWin32ChildSessionDestroy(self.handle.as_ptr()) }
+    }
+}
+
 /// Information about a connected ADB device.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AdbDevice {

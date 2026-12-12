@@ -123,6 +123,91 @@ impl Controller {
         }
     }
 
+    /// Create an unconnected HarmonyOS controller using the supplied HDC executable.
+    ///
+    /// Prefer [`HarmonyOSControllerBuilder`] for the standard options. This
+    /// constructor allows overriding `config` and `agent_path`, which are
+    /// reserved in MaaFramework 6.1. `config` must be a JSON object or this
+    /// returns [`MaaError::InvalidConfig`].
+    ///
+    /// An empty serial selects the only attached device. Independent touch
+    /// down/move/up and key down/up are not supported. MaaFramework does not
+    /// distribute HDC.
+    pub fn new_harmonyos(
+        hdc_path: &str,
+        serial: &str,
+        screencap: common::HarmonyOSScreencapMethod,
+        input: common::HarmonyOSInputMethod,
+        config: &str,
+        agent_path: &str,
+    ) -> MaaResult<Self> {
+        serde_json::from_str::<serde_json::Map<String, serde_json::Value>>(config).map_err(
+            |_| MaaError::InvalidConfig("HarmonyOS config must be a JSON object".into()),
+        )?;
+        let path = CString::new(hdc_path)?;
+        let serial = CString::new(serial)?;
+        let config = CString::new(config)?;
+        let agent = CString::new(agent_path)?;
+        #[cfg(feature = "dynamic")]
+        let create = sys::loaded_library()
+            .and_then(|lib| lib.MaaHarmonyOSControllerCreate.as_ref().ok())
+            .ok_or_else(|| {
+                MaaError::InvalidArgument("HarmonyOS is unavailable in this runtime".into())
+            })?;
+        #[cfg(not(feature = "dynamic"))]
+        let create = sys::MaaHarmonyOSControllerCreate;
+        let handle = unsafe {
+            create(
+                path.as_ptr(),
+                serial.as_ptr(),
+                screencap.bits(),
+                input.bits(),
+                config.as_ptr(),
+                agent.as_ptr(),
+            )
+        };
+        Self::from_handle(handle)
+    }
+
+    /// Create an unconnected controller for an IPC Controller Provider.
+    ///
+    /// `connection` is the Provider's JSON descriptor containing a loopback TCP
+    /// endpoint and token. Treat it as a credential. Call [`Self::post_connection`]
+    /// and wait for [`common::MaaStatus::SUCCEEDED`] before binding a tasker or
+    /// issuing operations. The caller manages the external Provider's lifetime.
+    pub fn new_ipc(connection: &str) -> MaaResult<Self> {
+        Self::ipc_handle(connection).map(Self::new_owned)
+    }
+
+    fn ipc_handle(connection: &str) -> MaaResult<NonNull<sys::MaaController>> {
+        // NulError retains its input, which would expose the token through Debug.
+        let connection = CString::new(connection).map_err(|_| {
+            MaaError::InvalidArgument("IPC connection descriptor contains a NUL byte".into())
+        })?;
+        #[cfg(feature = "dynamic")]
+        let create = sys::loaded_library()
+            .and_then(|lib| lib.MaaIpcControllerCreate.as_ref().ok())
+            .ok_or_else(|| {
+                MaaError::InvalidArgument("IPC is unavailable in this runtime".into())
+            })?;
+        #[cfg(not(feature = "dynamic"))]
+        let create = sys::MaaIpcControllerCreate;
+        NonNull::new(unsafe { create(connection.as_ptr()) }).ok_or(MaaError::FrameworkError(-1))
+    }
+
+    /// Create an unconnected IPC controller that owns the Windows child session.
+    ///
+    /// Call [`Self::post_connection`] and wait for [`common::MaaStatus::SUCCEEDED`]
+    /// before using the controller. It controls the entire child desktop, not an
+    /// individual app window. The IPC protocol does not support `BindTarget`.
+    /// Keeps the bundled Provider alive until the last controller or bound
+    /// tasker releases it.
+    #[cfg(feature = "toolkit")]
+    pub fn from_win32_child_session(session: crate::toolkit::Win32ChildSession) -> MaaResult<Self> {
+        let handle = Self::ipc_handle(session.connection())?;
+        Ok(Self::new_with_backing(handle, Some(Arc::new(session))))
+    }
+
     /// Create a Win32 controller. Pass a null window handle to use the desktop
     /// or select a window later with a `BindTarget` pipeline action.
     #[cfg(feature = "win32")]
@@ -523,6 +608,9 @@ impl Controller {
 
     /// Post a shell command execution on controllers that support shell access.
     ///
+    /// On HarmonyOS, success means HDC completed the transport. It does not
+    /// reflect the exit status of the command on the device.
+    ///
     /// # Arguments
     /// * `cmd` - Shell command to execute
     /// * `timeout` - Timeout in milliseconds
@@ -707,10 +795,17 @@ impl Controller {
 
     // === App control ===
 
-    /// Start an application.
+    /// Post a request to start an application.
     ///
-    /// # Arguments
-    /// * `intent` - Package name or activity (ADB), executable path or command line (Win32).
+    /// `intent` is a package name or activity for ADB and an executable path or
+    /// command line for native Win32. An IPC Provider defines the format it accepts.
+    /// With the bundled Windows Provider, pass a Windows command line that runs in
+    /// the Provider's session. Prefer an absolute executable path and double-quote
+    /// paths with spaces.
+    ///
+    /// Check the operation ID with [`Self::wait`]. A Provider's rejection produces
+    /// [`common::MaaStatus::FAILED`]. Success from the bundled Windows Provider means
+    /// the process started, not that its window is ready.
     pub fn post_start_app(&self, intent: &str) -> MaaResult<common::MaaId> {
         let c_intent = CString::new(intent)?;
         let id = unsafe {
@@ -719,11 +814,16 @@ impl Controller {
         Ok(id)
     }
 
-    /// Stop an application.
+    /// Post a request to stop an application.
     ///
-    /// # Arguments
-    /// * `intent` - Package name (ADB), process name (Win32). An empty string on Win32
-    ///   stops the process associated with the controller's window.
+    /// `intent` is a package name for ADB and a process name for native Win32.
+    /// For native Win32, an empty string stops the controller's window process.
+    /// An IPC Provider defines the format it accepts. With the bundled Windows
+    /// Provider, pass an executable name such as `Example.exe`, not an empty string
+    /// or full path. It can stop multiple matches, all in its own Windows session.
+    ///
+    /// Check the operation ID with [`Self::wait`]. An IPC Provider's rejection
+    /// produces [`common::MaaStatus::FAILED`], not a Rust error from this call.
     pub fn post_stop_app(&self, intent: &str) -> MaaResult<common::MaaId> {
         let c_intent = CString::new(intent)?;
         let id =
@@ -747,8 +847,9 @@ impl Controller {
 
     /// Post an inactive request to the controller.
     ///
-    /// For Win32 controllers, this restores window position (removes topmost) and unblocks user input.
-    /// For other controllers, this is a no-op that always succeeds.
+    /// Win32 restores window position (removes topmost) and unblocks user input.
+    /// HarmonyOS attempts temporary-file cleanup without disconnecting. Other
+    /// controllers do nothing.
     pub fn post_inactive(&self) -> MaaResult<common::MaaId> {
         let id = unsafe { sys::MaaControllerPostInactive(self.inner.handle.as_ptr()) };
         Ok(id)
@@ -1115,6 +1216,72 @@ impl AdbControllerBuilder {
             self.input_methods,
             &self.config,
             &self.agent_path,
+        )
+    }
+}
+
+/// Builds a HarmonyOS controller with the default HDC capture and input methods.
+///
+/// You must supply the HDC executable. By default, the controller selects the
+/// only attached device and passes an empty JSON object and empty agent path
+/// for the reserved runtime options.
+///
+/// ```no_run
+/// # fn main() -> maa_framework::MaaResult<()> {
+/// use maa_framework::controller::HarmonyOSControllerBuilder;
+///
+/// # #[cfg(feature = "dynamic")]
+/// # maa_framework::load_library(std::path::Path::new("MaaFramework.dll"))
+/// #     .expect("load MaaFramework");
+/// let controller = HarmonyOSControllerBuilder::new("hdc").build()?;
+/// # Ok(())
+/// # }
+/// ```
+pub struct HarmonyOSControllerBuilder {
+    hdc_path: String,
+    serial: String,
+    screencap_methods: common::HarmonyOSScreencapMethod,
+    input_methods: common::HarmonyOSInputMethod,
+}
+
+impl HarmonyOSControllerBuilder {
+    /// Use the supplied HDC executable.
+    pub fn new(hdc_path: &str) -> Self {
+        Self {
+            hdc_path: hdc_path.to_owned(),
+            serial: String::new(),
+            screencap_methods: Default::default(),
+            input_methods: Default::default(),
+        }
+    }
+
+    /// Select a device by serial. An empty serial selects the only attached device.
+    pub fn serial(mut self, serial: &str) -> Self {
+        self.serial = serial.to_owned();
+        self
+    }
+
+    /// Set the permitted screencap methods.
+    pub fn screencap_methods(mut self, methods: common::HarmonyOSScreencapMethod) -> Self {
+        self.screencap_methods = methods;
+        self
+    }
+
+    /// Set the permitted input methods.
+    pub fn input_methods(mut self, methods: common::HarmonyOSInputMethod) -> Self {
+        self.input_methods = methods;
+        self
+    }
+
+    /// Create the unconnected controller. Call [`Controller::post_connection`] to connect.
+    pub fn build(self) -> MaaResult<Controller> {
+        Controller::new_harmonyos(
+            &self.hdc_path,
+            &self.serial,
+            self.screencap_methods,
+            self.input_methods,
+            "{}",
+            "",
         )
     }
 }

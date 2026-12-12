@@ -45,7 +45,7 @@
 //! |--------|-------------|
 //! | [`tasker`] | Task execution and pipeline management |
 //! | [`resource`] | Resource loading (images, models, pipelines) |
-//! | [`controller`] | Device control (ADB, Win32, macOS, Android Native, PlayCover, Linux) |
+//! | [`controller`] | Device control (ADB, HarmonyOS, iOS, Win32, macOS, Android Native, PlayCover, Linux, IPC) |
 //! | [`context`] | Task execution context for custom components |
 //! | [`toolkit`] | Device discovery utilities |
 //! | [`pipeline`] | Pipeline configuration types |
@@ -66,7 +66,7 @@
 //! - `adb` - ADB controller support (default)
 //! - `win32` - Win32 controller support (Windows only)
 //! - `custom` - Custom recognizer/action/controller support
-//! - `toolkit` - Device discovery utilities
+//! - `toolkit` - Device discovery utilities and Windows child sessions
 //! - `image` - Integration with the `image` crate
 
 #![allow(non_upper_case_globals)]
@@ -99,6 +99,7 @@ pub use common::LinuxControllerConfig;
 pub use common::LinuxInputMethod;
 pub use common::LinuxScreencapMethod;
 pub use common::MaaStatus;
+pub use common::{HarmonyOSInputMethod, HarmonyOSScreencapMethod};
 pub use common::{IosConnectionMethod, IosScreencapMethod};
 pub use error::{MaaError, MaaResult};
 

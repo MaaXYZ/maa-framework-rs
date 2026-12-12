@@ -18,6 +18,15 @@ pub const MaaAdbInputMethod_EmulatorExtras: u32 = 8;
 pub const MaaAdbInputMethod_None: u32 = 0;
 pub const MaaAdbInputMethod_All: i32 = -1;
 pub const MaaAdbInputMethod_Default: i32 = -9;
+pub const MaaHarmonyOSScreencapMethod_None: u32 = 0;
+pub const MaaHarmonyOSScreencapMethod_SnapshotDisplayAndRecv: u32 = 1;
+pub const MaaHarmonyOSScreencapMethod_ScreenCap: u32 = 2;
+pub const MaaHarmonyOSScreencapMethod_All: u32 = 3;
+pub const MaaHarmonyOSScreencapMethod_Default: u32 = 3;
+pub const MaaHarmonyOSInputMethod_None: u32 = 0;
+pub const MaaHarmonyOSInputMethod_HdcShell: u32 = 1;
+pub const MaaHarmonyOSInputMethod_All: u32 = 1;
+pub const MaaHarmonyOSInputMethod_Default: u32 = 1;
 pub const MaaIOSScreencapMethod_None: u32 = 0;
 pub const MaaIOSScreencapMethod_Stream: u32 = 1;
 pub const MaaIOSScreencapMethod_ScreenshotService: u32 = 2;
@@ -255,6 +264,10 @@ pub type MaaTaskerOptionEnum = ::std::os::raw::c_uint;
 pub type MaaAdbScreencapMethod = u64;
 #[doc = " @brief Adb input method flags\n\n Use bitwise OR to set the methods you need.\n MaaFramework will select the first available method according to priority.\n\n Priority (high to low): EmulatorExtras > Maatouch > MinitouchAndAdbKey > AdbShell\n\n Default: All methods except EmulatorExtras\n\n | Method               | Speed | Compatibility | Notes                                 |\n |----------------------|-------|---------------|---------------------------------------|\n | AdbShell             | Slow  | High          |                                       |\n | MinitouchAndAdbKey   | Fast  | Medium        | Key press still uses AdbShell         |\n | Maatouch             | Fast  | Medium        |                                       |\n | EmulatorExtras       | Fast  | Low           | Emulators only: MuMu 12, Androws, ModAVD       |"]
 pub type MaaAdbInputMethod = u64;
+#[doc = " @brief HarmonyOS screencap method flags.\n\n These flags select HDC CLI capture strategies. When both are enabled,\n SnapshotDisplayAndRecv is preferred and ScreenCap is the per-capture fallback."]
+pub type MaaHarmonyOSScreencapMethod = u64;
+#[doc = " @brief HarmonyOS input method flags.\n\n HdcShell uses the HDC CLI for click, swipe, mapped key and text input.\n Independent touch down/move/up and key down/up are not supported."]
+pub type MaaHarmonyOSInputMethod = u64;
 #[doc = " @brief iOS screencap method flags.\n\n Use bitwise OR to select the permitted backends. Video frames are preferred\n when Stream is enabled; ScreenshotService provides a lossless RPC fallback.\n Stream alone has no screenshot fallback. ScreenshotService alone starts no\n video session or background video decoder.\n\n Default: All methods. Reported availability describes supported backends,\n not a guarantee that every connected device/DDI exposes both services."]
 pub type MaaIOSScreencapMethod = u64;
 pub type MaaIOSConnectionMethod = i32;
@@ -708,6 +721,17 @@ unsafe extern "C" {
     ) -> *mut MaaController;
 }
 unsafe extern "C" {
+    #[doc = " Create a HarmonyOS controller using an HDC executable supplied by the integrator.\n An empty hdc_serial requires exactly one device in `hdc list targets`.\n config must be a JSON object and is currently reserved rather than consumed.\n agent_path is reserved for a future device-side agent and may be empty.\n Independent touch down/move/up and key down/up fail explicitly."]
+    pub fn MaaHarmonyOSControllerCreate(
+        hdc_path: *const ::std::os::raw::c_char,
+        hdc_serial: *const ::std::os::raw::c_char,
+        screencap_methods: MaaHarmonyOSScreencapMethod,
+        input_methods: MaaHarmonyOSInputMethod,
+        config: *const ::std::os::raw::c_char,
+        agent_path: *const ::std::os::raw::c_char,
+    ) -> *mut MaaController;
+}
+unsafe extern "C" {
     #[doc = " Create an iOS controller using a running XDeviceBridge server.\n udid is required; transport and capture selections use their iOS enums.\n config_json: optional server_port (XDB_PORT or 17423), wifi_address, wifi_port (49152),\n shared_control (false), max_bitrate (omitted, bit/s), max_fps (0/unlimited), hardware_decode (false).\n Video options apply to Stream; max_fps limits receiver output, not device encoding.\n max_bitrate and max_fps require xdb Server 1.6.0 or later.\n xdb owns phone credentials and DDI setup.\n Stream obtains decoded BGRA; ScreenshotService obtains lossless PNG.\n Touch coordinates use the last delivered image geometry; contacts 0..4 are supported.\n Text accepts US-layout ASCII, tab and newline; unsupported text is rejected."]
     pub fn MaaIOSControllerCreate(
         udid: *const ::std::os::raw::c_char,
@@ -738,6 +762,10 @@ unsafe extern "C" {
     pub fn MaaAndroidNativeControllerCreate(
         config_json: *const ::std::os::raw::c_char,
     ) -> *mut MaaController;
+}
+unsafe extern "C" {
+    #[doc = " @brief Create a controller for a listening IPC Controller Provider.\n @param connection UTF-8 JSON containing a loopback TCP endpoint and a nonempty token.\n @return A controller that owns a copy of the connection details, or NULL for an invalid connection string.\n @note MaaControllerPostConnection performs the handshake. Treat the connection string as a credential."]
+    pub fn MaaIpcControllerCreate(connection: *const ::std::os::raw::c_char) -> *mut MaaController;
 }
 unsafe extern "C" {
     #[doc = " Borrows the frozen callback table, its functions and controller_arg until the last control unit reference is released."]
@@ -939,11 +967,11 @@ unsafe extern "C" {
     pub fn MaaControllerPostScroll(ctrl: *mut MaaController, dx: i32, dy: i32) -> MaaCtrlId;
 }
 unsafe extern "C" {
-    #[doc = " @brief Post an inactive request to the controller.\n\n @param ctrl The controller handle.\n @return The control id of the inactive action.\n\n @note For Win32 controllers, this restores window position (removes topmost) and unblocks user input.\n @note For other controllers, this is a no-op that always succeeds."]
+    #[doc = " @brief Post an inactive request to the controller.\n\n @param ctrl The controller handle.\n @return The control id of the inactive action.\n\n @note For Win32 controllers, this restores window position (removes topmost) and unblocks user input.\n @note For HarmonyOS controllers, this attempts temporary-file cleanup while keeping the device connection and monitor alive\n (the monitor is stopped on destruction or explicit reconnect).\n @note For other controllers, this is a no-op that always succeeds."]
     pub fn MaaControllerPostInactive(ctrl: *mut MaaController) -> MaaCtrlId;
 }
 unsafe extern "C" {
-    #[doc = " @brief Post a shell command to the controller.\n\n @param ctrl The controller handle.\n @param cmd The shell command to execute.\n @param timeout Timeout in milliseconds. Default is 20000 (20 seconds).\n @return The control id of the shell action.\n\n @note Supported by ADB controllers and custom controllers that implement the shell callback.\n @see MaaControllerGetShellOutput"]
+    #[doc = " @brief Post a shell command to the controller.\n\n @param ctrl The controller handle.\n @param cmd The shell command to execute.\n @param timeout Timeout in milliseconds. Default is 20000 (20 seconds).\n @return The control id of the shell action.\n\n @note Supported by ADB, HarmonyOS and custom controllers that implement the shell callback.\n       HarmonyOS success reports transport completion, not the device-side exit status.\n @see MaaControllerGetShellOutput"]
     pub fn MaaControllerPostShell(
         ctrl: *mut MaaController,
         cmd: *const ::std::os::raw::c_char,
@@ -1653,6 +1681,11 @@ pub struct MaaToolkitDesktopWindowList {
 }
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
+pub struct MaaToolkitWin32ChildSession {
+    _unused: [u8; 0],
+}
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
 pub struct MaaToolkitPortalHelper {
     _unused: [u8; 0],
 }
@@ -1864,6 +1897,16 @@ unsafe extern "C" {
         helper: *mut MaaToolkitPortalHelper,
         token: *const ::std::os::raw::c_char,
     );
+}
+unsafe extern "C" {
+    #[doc = " Opens the current user's RDP child desktop and starts the bundled Provider.\n Call from a worker thread. Success writes the Provider's connection string.\n On failure (including unsupported platforms), clears connection and returns NULL."]
+    pub fn MaaToolkitWin32ChildSessionStartProvider(
+        connection: *mut MaaStringBuffer,
+    ) -> *mut MaaToolkitWin32ChildSession;
+}
+unsafe extern "C" {
+    #[doc = " Stops the owned Provider and disconnects the desktop, preserving applications in the session."]
+    pub fn MaaToolkitWin32ChildSessionDestroy(session: *mut MaaToolkitWin32ChildSession);
 }
 unsafe extern "C" {
     pub fn MaaToolkitGamescopeInstanceListCreate() -> *mut MaaToolkitGamescopeInstanceList;

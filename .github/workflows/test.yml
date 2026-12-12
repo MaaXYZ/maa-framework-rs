@@ -23,6 +23,9 @@ on:
       - "**/examples/**"
   workflow_dispatch:
 
+env:
+  MAA_FRAMEWORK_REF: v6.1.0-beta.1
+
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.head.repo.full_name || github.repository }}-${{ github.head_ref || github.ref_name }}${{ github.ref == 'refs/heads/main' && format('-{0}', github.sha) || '' }}
   cancel-in-progress: true
@@ -62,6 +65,7 @@ jobs:
         uses: actions/checkout@v4
         with:
             repository: MaaXYZ/MaaFramework
+            ref: ${{ env.MAA_FRAMEWORK_REF }}
             submodules: recursive
             path: MaaFramework
 
@@ -174,6 +178,7 @@ jobs:
         uses: actions/checkout@v4
         with:
             repository: MaaXYZ/MaaFramework
+            ref: ${{ env.MAA_FRAMEWORK_REF }}
             submodules: recursive
             path: MaaFramework
 
@@ -260,6 +265,7 @@ jobs:
         uses: actions/checkout@v4
         with:
             repository: MaaXYZ/MaaFramework
+            ref: ${{ env.MAA_FRAMEWORK_REF }}
             submodules: recursive
             path: MaaFramework
 
