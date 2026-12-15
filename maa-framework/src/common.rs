@@ -497,8 +497,7 @@ pub struct LinuxControllerConfig {
 
 // ============================================================================
 /// Chrome connection options. Only Launch owns the browser process.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(tag = "connection")]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum BrowserConnection {
     Attach {
         user_data_dir: Option<String>,
@@ -510,7 +509,6 @@ pub enum BrowserConnection {
         url: String,
         executable: Option<String>,
         user_data_dir: Option<String>,
-        #[serde(default)]
         headless: bool,
         width: Option<i32>,
         height: Option<i32>,
