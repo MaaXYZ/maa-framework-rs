@@ -45,7 +45,7 @@
 //! |--------|-------------|
 //! | [`tasker`] | Task execution and pipeline management |
 //! | [`resource`] | Resource loading (images, models, pipelines) |
-//! | [`controller`] | Device control (ADB, HarmonyOS, iOS, Win32, macOS, Android Native, PlayCover, Linux, IPC) |
+//! | [`controller`] | Device control (ADB, Browser, HarmonyOS, iOS, Win32, macOS, Android Native, PlayCover, Linux, IPC) |
 //! | [`context`] | Task execution context for custom components |
 //! | [`toolkit`] | Device discovery utilities |
 //! | [`pipeline`] | Pipeline configuration types |
@@ -99,6 +99,7 @@ pub use common::LinuxControllerConfig;
 pub use common::LinuxInputMethod;
 pub use common::LinuxScreencapMethod;
 pub use common::MaaStatus;
+pub use common::{BrowserConnection, BrowserInputMethod};
 pub use common::{HarmonyOSInputMethod, HarmonyOSScreencapMethod};
 pub use common::{IosConnectionMethod, IosScreencapMethod};
 pub use error::{MaaError, MaaResult};

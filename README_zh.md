@@ -88,6 +88,8 @@ HarmonyOS、IPC 和 Windows 子会话需要使用
 或更新版本。手势输入需要辅助功能权限，仅支持触点 0。使用 ScreenCaptureKit 截图时，
 还需单独授予屏幕录制权限，并使用 macOS 14 或更新版本。
 
+MaaFramework v6.1.0-rc.1 支持用 `Toolkit::find_harmonyos_devices(None)` 枚举鸿蒙设备。浏览器 Attach 和 Endpoint 模式用 `Toolkit::find_browser_pages` 选取 `target_id`，再用同一份 `BrowserConnection` 调用 `Controller::new_browser`。Launch 模式传空目标 ID。
+
 ### 4. 构建运行
 
 ```bash

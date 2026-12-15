@@ -496,6 +496,44 @@ pub struct LinuxControllerConfig {
 }
 
 // ============================================================================
+/// Chrome connection options. Only Launch owns the browser process.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "connection")]
+pub enum BrowserConnection {
+    Attach {
+        user_data_dir: Option<String>,
+    },
+    Endpoint {
+        endpoint: String,
+    },
+    Launch {
+        url: String,
+        executable: Option<String>,
+        user_data_dir: Option<String>,
+        #[serde(default)]
+        headless: bool,
+        width: Option<i32>,
+        height: Option<i32>,
+    },
+}
+
+impl Default for BrowserConnection {
+    fn default() -> Self {
+        Self::Attach {
+            user_data_dir: None,
+        }
+    }
+}
+
+/// Input for a browser controller.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[repr(u64)]
+pub enum BrowserInputMethod {
+    #[default]
+    Mouse = sys::MaaBrowserInputMethod_Mouse as u64,
+    Touch = sys::MaaBrowserInputMethod_Touch as u64,
+}
+
 // HarmonyOS Controller Methods
 // ============================================================================
 

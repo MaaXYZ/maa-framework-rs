@@ -18,20 +18,6 @@ pub const MaaAdbInputMethod_EmulatorExtras: u32 = 8;
 pub const MaaAdbInputMethod_None: u32 = 0;
 pub const MaaAdbInputMethod_All: i32 = -1;
 pub const MaaAdbInputMethod_Default: i32 = -9;
-pub const MaaHarmonyOSScreencapMethod_None: u32 = 0;
-pub const MaaHarmonyOSScreencapMethod_SnapshotDisplayAndRecv: u32 = 1;
-pub const MaaHarmonyOSScreencapMethod_ScreenCap: u32 = 2;
-pub const MaaHarmonyOSScreencapMethod_All: u32 = 3;
-pub const MaaHarmonyOSScreencapMethod_Default: u32 = 3;
-pub const MaaHarmonyOSInputMethod_None: u32 = 0;
-pub const MaaHarmonyOSInputMethod_HdcShell: u32 = 1;
-pub const MaaHarmonyOSInputMethod_All: u32 = 1;
-pub const MaaHarmonyOSInputMethod_Default: u32 = 1;
-pub const MaaIOSScreencapMethod_None: u32 = 0;
-pub const MaaIOSScreencapMethod_Stream: u32 = 1;
-pub const MaaIOSScreencapMethod_ScreenshotService: u32 = 2;
-pub const MaaIOSScreencapMethod_All: i32 = -1;
-pub const MaaIOSScreencapMethod_Default: i32 = -1;
 pub const MaaWin32ScreencapMethod_None: u32 = 0;
 pub const MaaWin32ScreencapMethod_GDI: u32 = 1;
 pub const MaaWin32ScreencapMethod_FramePool: u32 = 2;
@@ -69,6 +55,24 @@ pub const MaaLinuxInputMethod_None: u32 = 0;
 pub const MaaLinuxInputMethod_Wlr: u32 = 1;
 pub const MaaLinuxInputMethod_UInput: u32 = 2;
 pub const MaaLinuxInputMethod_Libei: u32 = 4;
+pub const MaaBrowserInputMethod_None: u32 = 0;
+pub const MaaBrowserInputMethod_Mouse: u32 = 1;
+pub const MaaBrowserInputMethod_Touch: u32 = 2;
+pub const MaaBrowserInputMethod_Default: u32 = 1;
+pub const MaaIOSScreencapMethod_None: u32 = 0;
+pub const MaaIOSScreencapMethod_Stream: u32 = 1;
+pub const MaaIOSScreencapMethod_ScreenshotService: u32 = 2;
+pub const MaaIOSScreencapMethod_All: i32 = -1;
+pub const MaaIOSScreencapMethod_Default: i32 = -1;
+pub const MaaHarmonyOSScreencapMethod_None: u32 = 0;
+pub const MaaHarmonyOSScreencapMethod_SnapshotDisplayAndRecv: u32 = 1;
+pub const MaaHarmonyOSScreencapMethod_ScreenCap: u32 = 2;
+pub const MaaHarmonyOSScreencapMethod_All: u32 = 3;
+pub const MaaHarmonyOSScreencapMethod_Default: u32 = 3;
+pub const MaaHarmonyOSInputMethod_None: u32 = 0;
+pub const MaaHarmonyOSInputMethod_HdcShell: u32 = 1;
+pub const MaaHarmonyOSInputMethod_All: u32 = 1;
+pub const MaaHarmonyOSInputMethod_Default: u32 = 1;
 pub const MaaGamepadType_Xbox360: u32 = 0;
 pub const MaaGamepadType_DualShock4: u32 = 1;
 pub const MaaGamepadButton_A: u32 = 4096;
@@ -102,13 +106,9 @@ pub const MaaGamepadTouch_LeftStick: u32 = 0;
 pub const MaaGamepadTouch_RightStick: u32 = 1;
 pub const MaaGamepadTouch_LeftTrigger: u32 = 2;
 pub const MaaGamepadTouch_RightTrigger: u32 = 3;
-#[doc = " No special features, controller supports click/swipe/click_key directly."]
 pub const MaaControllerFeature_None: u32 = 0;
-#[doc = " Controller prefers touch_down/touch_move/touch_up instead of click/swipe.\n When set, ControllerAgent will use touch_down/touch_up to simulate click,\n and touch_down/touch_move/touch_up to simulate swipe."]
 pub const MaaControllerFeature_UseMouseDownAndUpInsteadOfClick: u32 = 1;
-#[doc = " Controller prefers key_down/key_up instead of click_key.\n When set, ControllerAgent will use key_down + key_up to simulate click_key."]
 pub const MaaControllerFeature_UseKeyboardDownAndUpInsteadOfClick: u32 = 2;
-#[doc = " Controller does not scale touch points automatically.\n When set, ControllerAgent will skip coordinate scaling for touch operations."]
 pub const MaaControllerFeature_NoScalingTouchPoints: u32 = 4;
 pub const MAA_CUSTOM_CONTROLLER_ABI_VERSION: u32 = 1;
 pub const MAA_CUSTOM_CONTROLLER_PLUGIN_API_VERSION: u32 = 1;
@@ -265,17 +265,6 @@ pub type MaaTaskerOptionEnum = ::std::os::raw::c_uint;
 pub type MaaAdbScreencapMethod = u64;
 #[doc = " @brief Adb input method flags\n\n Use bitwise OR to set the methods you need.\n MaaFramework will select the first available method according to priority.\n\n Priority (high to low): EmulatorExtras > Maatouch > MinitouchAndAdbKey > AdbShell\n\n Default: All methods except EmulatorExtras\n\n | Method               | Speed | Compatibility | Notes                                 |\n |----------------------|-------|---------------|---------------------------------------|\n | AdbShell             | Slow  | High          |                                       |\n | MinitouchAndAdbKey   | Fast  | Medium        | Key press still uses AdbShell         |\n | Maatouch             | Fast  | Medium        |                                       |\n | EmulatorExtras       | Fast  | Low           | Emulators only: MuMu 12, Androws, ModAVD       |"]
 pub type MaaAdbInputMethod = u64;
-#[doc = " @brief HarmonyOS screencap method flags.\n\n These flags select HDC CLI capture strategies. When both are enabled,\n SnapshotDisplayAndRecv is preferred and ScreenCap is the per-capture fallback."]
-pub type MaaHarmonyOSScreencapMethod = u64;
-#[doc = " @brief HarmonyOS input method flags.\n\n HdcShell uses the HDC CLI for click, swipe, mapped key and text input.\n Independent touch down/move/up and key down/up are not supported."]
-pub type MaaHarmonyOSInputMethod = u64;
-#[doc = " @brief iOS screencap method flags.\n\n Use bitwise OR to select the permitted backends. Video frames are preferred\n when Stream is enabled; ScreenshotService provides a lossless RPC fallback.\n Stream alone has no screenshot fallback. ScreenshotService alone starts no\n video session or background video decoder.\n\n Default: All methods. Reported availability describes supported backends,\n not a guarantee that every connected device/DDI exposes both services."]
-pub type MaaIOSScreencapMethod = u64;
-pub type MaaIOSConnectionMethod = i32;
-pub const MaaIOSConnectionMethodEnum_MaaIOSConnectionMethod_Auto: MaaIOSConnectionMethodEnum = 0;
-pub const MaaIOSConnectionMethodEnum_MaaIOSConnectionMethod_USB: MaaIOSConnectionMethodEnum = 1;
-pub const MaaIOSConnectionMethodEnum_MaaIOSConnectionMethod_WiFi: MaaIOSConnectionMethodEnum = 2;
-pub type MaaIOSConnectionMethodEnum = ::std::os::raw::c_uint;
 #[doc = " @brief Win32 screencap method flags\n\n Use bitwise OR to set the methods you need.\n MaaFramework will test all provided methods and use the fastest available one.\n\n No default value. Client should choose one as default.\n\n Predefined combinations:\n - Foreground: DXGI_DesktopDup_Window | ScreenDC\n - Background: FramePool | PrintWindow\n\n Different applications use different rendering methods, there is no universal solution.\n\n | Method                  | Speed     | Compatibility | Require Admin | Background Support | Notes                            |\n |-------------------------|-----------|---------------|---------------|--------------------|----------------------------------|\n | GDI                     | Fast      | Medium        | No            | No                 |                                  |\n | FramePool               | Very Fast | Medium        | No            | Yes                | Requires Windows 10 1903+        |\n | DXGI_DesktopDup         | Very Fast | Low           | No            | No                 | Desktop duplication (full screen)|\n | DXGI_DesktopDup_Window  | Very Fast | Low           | No            | No                 | Desktop duplication then crop    |\n | PrintWindow             | Medium    | Medium        | No            | Yes                |                                  |\n | ScreenDC                | Fast      | High          | No            | No                 |                                  |\n\n Note: FramePool and PrintWindow support pseudo-minimize — when the target window\n is minimized, they make it transparent and click-through, then restore it without\n activation, allowing screencap to continue without disturbing the user.\n Other screencap methods will fail when the target window is minimized."]
 pub type MaaWin32ScreencapMethod = u64;
 #[doc = " @brief Win32 input method\n\n No bitwise OR, select ONE method only.\n\n No default value. Client should choose one as default.\n\n Different applications process input differently, there is no universal solution.\n\n | Method                       | Compatibility | Require Admin | Seize Mouse | Background Support | Notes |\n |------------------------------|---------------|---------------|-------------|--------------------|-------------------------------------------------------------|\n | Seize                        | High          | No            | Yes         | No                 | | | SendMessage                  |\n Medium        | Maybe         | No          | Yes                |                                                             | |\n PostMessage                  | Medium        | Maybe         | No          | Yes                | | | LegacyEvent                  | Low\n | No            | Yes         | No                 |                                                             | | PostThreadMessage |\n Low           | Maybe         | No          | Yes                | Deprecated                                                  | |\n SendMessageWithCursorPos     | Medium        | Maybe         | Briefly     | Yes                | Moves cursor to target position, then\n restores              | | PostMessageWithCursorPos     | Medium        | Maybe         | Briefly     | Yes                | Moves cursor\n to target position, then restores              | | SendMessageWithWindowPos     | Medium        | Maybe         | No          | Yes |\n Moves window to align target with cursor, then restores     | | PostMessageWithWindowPos     | Medium        | Maybe         | No | Yes\n | Moves window to align target with cursor, then restores     | | Interception                 | Medium        | Yes           | No | No\n | Driver-level input injection via the Interception driver    | | AnchoredTouch                | Medium        | Maybe         | No\n | Yes                | Injects synthetic touch points, never moves the cursor       |\n\n Note:\n - Admin rights mainly depend on the target application's privilege level.\n   If the target runs as admin, MaaFramework should also run as admin for compatibility.\n - \"WithCursorPos\" methods briefly move the cursor to target position, send message,\n   then restore cursor position. This \"briefly\" seizes the mouse but won't block user operations.\n - \"WithWindowPos\" methods briefly move the window so the target aligns with the current cursor\n   position, send message, then restore the window position. The cursor is not moved.\n - \"AnchoredTouch\" injects synthetic touch points without moving the cursor or the target window.\n   The target receives WM_POINTER messages. Activation is suppressed during a touch sequence, but\n   the target application can still bring itself to the foreground. Its existing window styles\n   are preserved when the temporary activation styles are removed after the anchor is released.\n   A target already in the foreground is not given these temporary activation styles.\n   Each target point must be on an existing monitor; off-screen points are rejected.\n   When the target point is occluded, the window is temporarily raised and made nearly invisible.\n   While raised, it can take mouse clicks inside its rectangle from the windows underneath.\n   The window is restored after the touch sequence. If it cannot be raised and made hit-testable\n   at low opacity, the operation fails.\n   Raising requires WS_EX_LAYERED. Windows layered via UpdateLayeredWindow are not supported.\n   CS_OWNDC / CS_CLASSDC window classes produce a compatibility warning; the actual API results\n   determine whether raising can proceed. Layered style added by this method may remain until\n   inactive() or idle shutdown, and is retained if another module is using it.\n   A minimized target must be restored before input. Screencap methods with pseudo-minimize do\n   this before capture and can be used with AnchoredTouch.\n   Clicking and swiping only. Keyboard can be routed to another method, but scroll cannot:\n   it always goes through the mouse method and a synthetic touch device has no wheel."]
@@ -288,6 +277,67 @@ pub type MaaMacOSInputMethod = u64;
 pub type MaaLinuxScreencapMethod = u64;
 #[doc = " @brief Linux Input method\n\n Select ONE method only.\n\n | Method          | Description                                                                               |\n |-----------------|-------------------------------------------------------------------------------------------|\n | Wlr             | Input using `virtual-keyboard-unstable-v1` and `wlr-virtual-pointer-unstable-v1` protocol |\n | UInput          | Input using `/dev/uinput`                                                                 |\n | Libei           | Input using libei (EIS socket, e.g. the one provided by gamescope)                        |"]
 pub type MaaLinuxInputMethod = u64;
+pub type MaaBrowserConnectionMode = i32;
+pub const MaaBrowserConnectionModeEnum_MaaBrowserConnectionMode_Attach:
+    MaaBrowserConnectionModeEnum = 0;
+pub const MaaBrowserConnectionModeEnum_MaaBrowserConnectionMode_Launch:
+    MaaBrowserConnectionModeEnum = 1;
+pub const MaaBrowserConnectionModeEnum_MaaBrowserConnectionMode_Endpoint:
+    MaaBrowserConnectionModeEnum = 2;
+pub type MaaBrowserConnectionModeEnum = ::std::os::raw::c_uint;
+#[doc = " Zero-initialize before use. Strings are UTF-8 and borrowed only for the duration of the call."]
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct MaaBrowserConnection {
+    pub mode: MaaBrowserConnectionMode,
+    #[doc = "< Attach or Launch. NULL uses the corresponding default directory."]
+    pub user_data_dir: *const ::std::os::raw::c_char,
+    #[doc = "< Endpoint only. HTTP or browser-level WebSocket address."]
+    pub endpoint: *const ::std::os::raw::c_char,
+    #[doc = "< Launch only. Required HTTP(S) URL."]
+    pub url: *const ::std::os::raw::c_char,
+    #[doc = "< Launch only. NULL searches for a Chromium browser."]
+    pub executable: *const ::std::os::raw::c_char,
+    #[doc = "< Launch only."]
+    pub headless: MaaBool,
+    #[doc = "< Launch only. Set both dimensions to 1..16384, or leave both zero."]
+    pub width: i32,
+    pub height: i32,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of MaaBrowserConnection"][::std::mem::size_of::<MaaBrowserConnection>() - 56usize];
+    ["Alignment of MaaBrowserConnection"][::std::mem::align_of::<MaaBrowserConnection>() - 8usize];
+    ["Offset of field: MaaBrowserConnection::mode"]
+        [::std::mem::offset_of!(MaaBrowserConnection, mode) - 0usize];
+    ["Offset of field: MaaBrowserConnection::user_data_dir"]
+        [::std::mem::offset_of!(MaaBrowserConnection, user_data_dir) - 8usize];
+    ["Offset of field: MaaBrowserConnection::endpoint"]
+        [::std::mem::offset_of!(MaaBrowserConnection, endpoint) - 16usize];
+    ["Offset of field: MaaBrowserConnection::url"]
+        [::std::mem::offset_of!(MaaBrowserConnection, url) - 24usize];
+    ["Offset of field: MaaBrowserConnection::executable"]
+        [::std::mem::offset_of!(MaaBrowserConnection, executable) - 32usize];
+    ["Offset of field: MaaBrowserConnection::headless"]
+        [::std::mem::offset_of!(MaaBrowserConnection, headless) - 40usize];
+    ["Offset of field: MaaBrowserConnection::width"]
+        [::std::mem::offset_of!(MaaBrowserConnection, width) - 44usize];
+    ["Offset of field: MaaBrowserConnection::height"]
+        [::std::mem::offset_of!(MaaBrowserConnection, height) - 48usize];
+};
+#[doc = " Select exactly one browser input method."]
+pub type MaaBrowserInputMethod = u64;
+#[doc = " @brief iOS screencap method flags.\n\n Use bitwise OR to select the permitted backends. Video frames are preferred\n when Stream is enabled; ScreenshotService provides a lossless RPC fallback.\n Stream alone has no screenshot fallback. ScreenshotService alone starts no\n video session or background video decoder.\n\n Default: All methods. Reported availability describes supported backends,\n not a guarantee that every connected device/DDI exposes both services."]
+pub type MaaIOSScreencapMethod = u64;
+pub type MaaIOSConnectionMethod = i32;
+pub const MaaIOSConnectionMethodEnum_MaaIOSConnectionMethod_Auto: MaaIOSConnectionMethodEnum = 0;
+pub const MaaIOSConnectionMethodEnum_MaaIOSConnectionMethod_USB: MaaIOSConnectionMethodEnum = 1;
+pub const MaaIOSConnectionMethodEnum_MaaIOSConnectionMethod_WiFi: MaaIOSConnectionMethodEnum = 2;
+pub type MaaIOSConnectionMethodEnum = ::std::os::raw::c_uint;
+#[doc = " @brief HarmonyOS screencap method flags.\n\n These flags select HDC CLI capture strategies. When both are enabled,\n SnapshotDisplayAndRecv is preferred and ScreenCap is the per-capture fallback."]
+pub type MaaHarmonyOSScreencapMethod = u64;
+#[doc = " @brief HarmonyOS input method flags.\n\n HdcShell uses the HDC CLI for click, swipe, mapped key and text input.\n Independent touch down/move/up and key down/up are not supported."]
+pub type MaaHarmonyOSInputMethod = u64;
 #[doc = " @brief Virtual gamepad type\n\n Select ONE type only.\n\n | Type          | Description                                    |\n |---------------|------------------------------------------------|\n | Xbox360       | Microsoft Xbox 360 Controller (wired)          |\n | DualShock4    | Sony DualShock 4 Controller (wired)            |"]
 pub type MaaGamepadType = u64;
 #[doc = " @brief Virtual gamepad button codes for click_key/key_down/key_up\n\n Use these values with MaaControllerPostClickKey, MaaControllerPostKeyDown, MaaControllerPostKeyUp.\n Values are based on XUSB (Xbox 360) button flags. DS4 face buttons are mapped to Xbox equivalents.\n\n Xbox 360 buttons:\n\n | Value   | Button              | Description            |\n |---------|---------------------|------------------------|\n | 0x1000  | A                   | A button               |\n | 0x2000  | B                   | B button               |\n | 0x4000  | X                   | X button               |\n | 0x8000  | Y                   | Y button               |\n | 0x0100  | LB (Left Shoulder)  | Left bumper            |\n | 0x0200  | RB (Right Shoulder) | Right bumper           |\n | 0x0040  | L_THUMB             | Left stick click       |\n | 0x0080  | R_THUMB             | Right stick click      |\n | 0x0010  | START               | Start button           |\n | 0x0020  | BACK                | Back button            |\n | 0x0400  | GUIDE               | Guide/Home button      |\n | 0x0001  | DPAD_UP             | D-pad up               |\n | 0x0002  | DPAD_DOWN           | D-pad down             |\n | 0x0004  | DPAD_LEFT           | D-pad left             |\n | 0x0008  | DPAD_RIGHT          | D-pad right            |\n\n DualShock 4 buttons (aliases to Xbox buttons):\n\n | Value   | Button    | Xbox Equivalent | Description               |\n |---------|-----------|-----------------|---------------------------|\n | 0x1000  | CROSS     | A                   | Cross (X) button          |\n | 0x2000  | CIRCLE    | B                   | Circle button             |\n | 0x4000  | SQUARE    | X                   | Square button             |\n | 0x8000  | TRIANGLE  | Y                   | Triangle button           |\n | 0x0100  | L1        | LB                  | L1 button                 |\n | 0x0200  | R1        | RB                  | R1 button                 |\n | 0x0040  | L3        | L_THUMB             | Left stick click          |\n | 0x0080  | R3        | R_THUMB             | Right stick click         |\n | 0x0010  | OPTIONS   | START               | Options button            |\n | 0x0020  | SHARE     | BACK                | Share button              |\n | 0x10000 | PS        | -                   | PS button (DS4 special)   |\n | 0x20000 | TOUCHPAD  | -                   | Touchpad click (DS4 only) |"]
@@ -722,14 +772,41 @@ unsafe extern "C" {
     ) -> *mut MaaController;
 }
 unsafe extern "C" {
-    #[doc = " Create a HarmonyOS controller using an HDC executable supplied by the integrator.\n An empty hdc_serial requires exactly one device in `hdc list targets`.\n config must be a JSON object and is currently reserved rather than consumed.\n agent_path is reserved for a future device-side agent and may be empty.\n Independent touch down/move/up and key down/up fail explicitly."]
-    pub fn MaaHarmonyOSControllerCreate(
-        hdc_path: *const ::std::os::raw::c_char,
-        hdc_serial: *const ::std::os::raw::c_char,
-        screencap_methods: MaaHarmonyOSScreencapMethod,
-        input_methods: MaaHarmonyOSInputMethod,
-        config: *const ::std::os::raw::c_char,
-        agent_path: *const ::std::os::raw::c_char,
+    #[doc = " Pass a null hWnd to connect to the host and use the desktop or select a window later with BindTarget."]
+    pub fn MaaWin32ControllerCreate(
+        hWnd: *mut ::std::os::raw::c_void,
+        screencap_method: MaaWin32ScreencapMethod,
+        mouse_method: MaaWin32InputMethod,
+        keyboard_method: MaaWin32InputMethod,
+    ) -> *mut MaaController;
+}
+unsafe extern "C" {
+    #[doc = " @brief Create a PlayCover controller for macOS.\n\n @param address The PlayTools service address in \"host:port\" format.\n @param uuid The application bundle identifier (e.g., \"com.hypergryph.arknights\").\n @return The controller handle, or nullptr on failure.\n\n @note This controller is designed for PlayCover on macOS.\n @note Some features are not supported: start_app, input_text, click_key, key_down, key_up, scroll."]
+    pub fn MaaPlayCoverControllerCreate(
+        address: *const ::std::os::raw::c_char,
+        uuid: *const ::std::os::raw::c_char,
+    ) -> *mut MaaController;
+}
+unsafe extern "C" {
+    #[doc = " @brief Create a macOS controller for native macOS applications.\n\n @param window_id The CGWindowID of the target window (0 for desktop).\n @param screencap_method macOS screencap method to use.\n @param input_method macOS input method to use.\n @return The controller handle, or nullptr on failure.\n\n @note This controller is designed for native macOS applications.\n @note Requires Screen Recording permission for screencap.\n @note Input simulation requires Accessibility permission.\n @note Some features are not supported: start_app, stop_app, scroll.\n @note Only single touch is supported (contact must be 0)."]
+    pub fn MaaMacOSControllerCreate(
+        window_id: u32,
+        screencap_method: MaaMacOSScreencapMethod,
+        input_method: MaaMacOSInputMethod,
+    ) -> *mut MaaController;
+}
+unsafe extern "C" {
+    #[doc = " @brief Create a Linux controller for native Linux applications.\n @param config_json JSON config for the control unit. Required fields:\n                    - screencap_method: screencap method to use, see MaaLinuxScreencapMethod.\n                    - input_method: input method to use, see MaaLinuxInputMethod.\n                    Wlroots / ExtImage Required fields:\n                    - wlr_socket_path: wayland socket path (e.g., \"/run/user/1000/wayland-0\").\n                    Weston Required fields:\n                    - weston_socket_path: Wayland socket path. Discover online compositors\n                      with MaaToolkitDesktopWindowFindAll (on Linux the class_name is the\n                      full socket path). A relative name is resolved under XDG_RUNTIME_DIR.\n                    PipeWire monitor capture (via xdg-desktop-portal):\n                    - pw_socket_fd: The PipeWire socket FD (from the ScreenCast portal).\n                    - pw_node_id: The PipeWire Node ID.\n                    PipeWire session-daemon node capture (gamescope etc.):\n                    - pw_node_id: attach to a session-daemon node directly; discover the\n                      node with MaaToolkitGamescopeInstanceFindAll.\n                    UInput Optional fields:\n                    - uinput_path: The uinput device node path, default is \"/dev/uinput\".\n                    - uinput_screen_width / uinput_screen_height: screen size for the uinput\n                      absolute axis range. Optional.\n                    Libei (EIS) Required fields:\n                    - eis_socket_path: the EIS socket path, e.g. \"/run/user/1000/gamescope-0-ei\".\n                    Optional fields:\n                    - use_win32_vk_code: If true, key codes passed to click_key / key_down / key_up are\n                      interpreted as Win32 Virtual-Key codes (VK_*) and translated to Linux evdev codes\n                      internally. If false, key codes are passed through as raw evdev codes.\n @return The controller handle, or nullptr on failure.\n\n @note This controller is only available on Linux.\n @note UInput Requires write permission to /dev/uinput (typically via the \"input\" group).\n       It is recommended to configure a udev rule:\n       KERNEL==\"uinput\", MODE=\"0660\", GROUP=\"input\"."]
+    pub fn MaaLinuxControllerCreate(
+        config_json: *const ::std::os::raw::c_char,
+    ) -> *mut MaaController;
+}
+unsafe extern "C" {
+    #[doc = " Pass an existing target_id for Attach and Endpoint. Use MaaToolkitBrowserPageFindAll to enumerate tabs.\n A NULL connection selects Attach with the default Chrome profile.\n Launch takes a NULL or empty target_id and opens the configured URL on the first connection.\n Only Launch owns and closes the browser on destruction."]
+    pub fn MaaBrowserControllerCreate(
+        target_id: *const ::std::os::raw::c_char,
+        connection: *const MaaBrowserConnection,
+        input_method: MaaBrowserInputMethod,
     ) -> *mut MaaController;
 }
 unsafe extern "C" {
@@ -742,20 +819,14 @@ unsafe extern "C" {
     ) -> *mut MaaController;
 }
 unsafe extern "C" {
-    #[doc = " Pass a null hWnd to connect to the host and use the desktop or select a window later with BindTarget."]
-    pub fn MaaWin32ControllerCreate(
-        hWnd: *mut ::std::os::raw::c_void,
-        screencap_method: MaaWin32ScreencapMethod,
-        mouse_method: MaaWin32InputMethod,
-        keyboard_method: MaaWin32InputMethod,
-    ) -> *mut MaaController;
-}
-unsafe extern "C" {
-    #[doc = " @brief Create a macOS controller for native macOS applications.\n\n @param window_id The CGWindowID of the target window (0 for desktop).\n @param screencap_method macOS screencap method to use.\n @param input_method macOS input method to use.\n @return The controller handle, or nullptr on failure.\n\n @note This controller is designed for native macOS applications.\n @note Requires Screen Recording permission for screencap.\n @note Input simulation requires Accessibility permission.\n @note Some features are not supported: start_app, stop_app, scroll.\n @note Only single touch is supported (contact must be 0)."]
-    pub fn MaaMacOSControllerCreate(
-        window_id: u32,
-        screencap_method: MaaMacOSScreencapMethod,
-        input_method: MaaMacOSInputMethod,
+    #[doc = " Create a HarmonyOS controller using an HDC executable supplied by the integrator.\n An empty hdc_serial requires exactly one device in `hdc list targets`.\n config must be a JSON object and is currently reserved rather than consumed.\n agent_path is reserved for a future device-side agent and may be empty.\n Independent touch down/move/up and key down/up fail explicitly."]
+    pub fn MaaHarmonyOSControllerCreate(
+        hdc_path: *const ::std::os::raw::c_char,
+        hdc_serial: *const ::std::os::raw::c_char,
+        screencap_methods: MaaHarmonyOSScreencapMethod,
+        input_methods: MaaHarmonyOSInputMethod,
+        config: *const ::std::os::raw::c_char,
+        agent_path: *const ::std::os::raw::c_char,
     ) -> *mut MaaController;
 }
 unsafe extern "C" {
@@ -765,8 +836,12 @@ unsafe extern "C" {
     ) -> *mut MaaController;
 }
 unsafe extern "C" {
-    #[doc = " @brief Create a controller for a listening IPC Controller Provider.\n @param connection UTF-8 JSON containing a loopback TCP endpoint and a nonempty token.\n @return A controller that owns a copy of the connection details, or NULL for an invalid connection string.\n @note MaaControllerPostConnection performs the handshake. Treat the connection string as a credential."]
-    pub fn MaaIpcControllerCreate(connection: *const ::std::os::raw::c_char) -> *mut MaaController;
+    #[doc = " @brief Create a virtual gamepad controller for Windows.\n\n @param hWnd Window handle for screencap (optional, can be nullptr if screencap not needed).\n @param gamepad_type Type of virtual gamepad (MaaGamepadType_Xbox360 or MaaGamepadType_DualShock4).\n @param screencap_method Win32 screencap method to use. Ignored if hWnd is nullptr.\n @return The controller handle, or nullptr on failure.\n\n @note Requires ViGEm Bus Driver to be installed on the system.\n @note For gamepad control, use:\n       - click_key/key_down/key_up: For digital buttons (A, B, X, Y, LB, RB, etc.)\n         See MaaGamepadButton_* constants for available buttons.\n       - touch_down/touch_move/touch_up: For analog inputs (sticks and triggers)\n         - contact 0 (MaaGamepadTouch_LeftStick): Left stick (x: -32768~32767, y: -32768~32767)\n         - contact 1 (MaaGamepadTouch_RightStick): Right stick (x: -32768~32767, y: -32768~32767)\n         - contact 2 (MaaGamepadTouch_LeftTrigger): Left trigger (pressure: 0~255, x/y ignored)\n         - contact 3 (MaaGamepadTouch_RightTrigger): Right trigger (pressure: 0~255, x/y ignored)\n @note click and swipe are not directly supported for gamepad.\n @note input_text, start_app, stop_app, scroll are not supported.\n @see MaaGamepadButton, MaaGamepadTouch, MaaGamepadType"]
+    pub fn MaaGamepadControllerCreate(
+        hWnd: *mut ::std::os::raw::c_void,
+        gamepad_type: MaaGamepadType,
+        screencap_method: MaaWin32ScreencapMethod,
+    ) -> *mut MaaController;
 }
 unsafe extern "C" {
     #[doc = " Borrows the frozen callback table, its functions and controller_arg until the last control unit reference is released."]
@@ -792,14 +867,12 @@ unsafe extern "C" {
     ) -> *mut MaaController;
 }
 unsafe extern "C" {
-    #[doc = " @brief Create a debug controller that serves images from a directory.\n\n @param read_path Path to a directory of images (or a single image file).\n                  Images are loaded on connect and cycled through on each screencap request.\n                  All input operations (click, swipe, etc.) are no-ops that return success.\n @return The controller handle, or nullptr on failure."]
-    pub fn MaaDbgControllerCreate(read_path: *const ::std::os::raw::c_char) -> *mut MaaController;
+    #[doc = " @brief Create a controller for a listening IPC Controller Provider.\n @param connection UTF-8 JSON containing a loopback TCP endpoint and a nonempty token.\n @return A controller that owns a copy of the connection details, or NULL for an invalid connection string.\n @note MaaControllerPostConnection performs the handshake. Treat the connection string as a credential."]
+    pub fn MaaIpcControllerCreate(connection: *const ::std::os::raw::c_char) -> *mut MaaController;
 }
 unsafe extern "C" {
-    #[doc = " @brief Create a replay controller that replays recorded operations.\n\n @param recording_path Path to the recording JSONL file written by MaaRecordControllerCreate.\n                       Screenshot image paths in the file are resolved relative to this file's parent directory.\n @return The controller handle, or nullptr on failure."]
-    pub fn MaaReplayControllerCreate(
-        recording_path: *const ::std::os::raw::c_char,
-    ) -> *mut MaaController;
+    #[doc = " @brief Create a debug controller that serves images from a directory.\n\n @param read_path Path to a directory of images (or a single image file).\n                  Images are loaded on connect and cycled through on each screencap request.\n                  All input operations (click, swipe, etc.) are no-ops that return success.\n @return The controller handle, or nullptr on failure."]
+    pub fn MaaDbgControllerCreate(read_path: *const ::std::os::raw::c_char) -> *mut MaaController;
 }
 unsafe extern "C" {
     #[doc = " @brief Create a record controller that wraps an existing controller and records all operations.\n\n @param inner The inner controller to forward all operations to. Must not be null.\n              The record controller does NOT take ownership of the inner controller.\n @param recording_path Path to the recording JSONL file to write.\n                       Screenshot images will be saved to a \"{stem}-Screenshot\" folder\n                       in the same directory as this file.\n                       The recorded file can be replayed using MaaReplayControllerCreate.\n @return The record controller handle, or nullptr on failure."]
@@ -809,10 +882,9 @@ unsafe extern "C" {
     ) -> *mut MaaController;
 }
 unsafe extern "C" {
-    #[doc = " @brief Create a PlayCover controller for macOS.\n\n @param address The PlayTools service address in \"host:port\" format.\n @param uuid The application bundle identifier (e.g., \"com.hypergryph.arknights\").\n @return The controller handle, or nullptr on failure.\n\n @note This controller is designed for PlayCover on macOS.\n @note Some features are not supported: start_app, input_text, click_key, key_down, key_up, scroll."]
-    pub fn MaaPlayCoverControllerCreate(
-        address: *const ::std::os::raw::c_char,
-        uuid: *const ::std::os::raw::c_char,
+    #[doc = " @brief Create a replay controller that replays recorded operations.\n\n @param recording_path Path to the recording JSONL file written by MaaRecordControllerCreate.\n                       Screenshot image paths in the file are resolved relative to this file's parent directory.\n @return The controller handle, or nullptr on failure."]
+    pub fn MaaReplayControllerCreate(
+        recording_path: *const ::std::os::raw::c_char,
     ) -> *mut MaaController;
 }
 unsafe extern "C" {
@@ -829,20 +901,6 @@ unsafe extern "C" {
         screen_width: ::std::os::raw::c_int,
         screen_height: ::std::os::raw::c_int,
         use_win32_vk_code: MaaBool,
-    ) -> *mut MaaController;
-}
-unsafe extern "C" {
-    #[doc = " @brief Create a Linux controller for native Linux applications.\n @param config_json JSON config for the control unit. Required fields:\n                    - screencap_method: screencap method to use, see MaaLinuxScreencapMethod.\n                    - input_method: input method to use, see MaaLinuxInputMethod.\n                    Wlroots / ExtImage Required fields:\n                    - wlr_socket_path: wayland socket path (e.g., \"/run/user/1000/wayland-0\").\n                    Weston Required fields:\n                    - weston_socket_path: Wayland socket path. Discover online compositors\n                      with MaaToolkitDesktopWindowFindAll (on Linux the class_name is the\n                      full socket path). A relative name is resolved under XDG_RUNTIME_DIR.\n                    PipeWire monitor capture (via xdg-desktop-portal):\n                    - pw_socket_fd: The PipeWire socket FD (from the ScreenCast portal).\n                    - pw_node_id: The PipeWire Node ID.\n                    PipeWire session-daemon node capture (gamescope etc.):\n                    - pw_node_id: attach to a session-daemon node directly; discover the\n                      node with MaaToolkitGamescopeInstanceFindAll.\n                    UInput Optional fields:\n                    - uinput_path: The uinput device node path, default is \"/dev/uinput\".\n                    - uinput_screen_width / uinput_screen_height: screen size for the uinput\n                      absolute axis range. Optional.\n                    Libei (EIS) Required fields:\n                    - eis_socket_path: the EIS socket path, e.g. \"/run/user/1000/gamescope-0-ei\".\n                    Optional fields:\n                    - use_win32_vk_code: If true, key codes passed to click_key / key_down / key_up are\n                      interpreted as Win32 Virtual-Key codes (VK_*) and translated to Linux evdev codes\n                      internally. If false, key codes are passed through as raw evdev codes.\n @return The controller handle, or nullptr on failure.\n\n @note This controller is only available on Linux.\n @note UInput Requires write permission to /dev/uinput (typically via the \"input\" group).\n       It is recommended to configure a udev rule:\n       KERNEL==\"uinput\", MODE=\"0660\", GROUP=\"input\"."]
-    pub fn MaaLinuxControllerCreate(
-        config_json: *const ::std::os::raw::c_char,
-    ) -> *mut MaaController;
-}
-unsafe extern "C" {
-    #[doc = " @brief Create a virtual gamepad controller for Windows.\n\n @param hWnd Window handle for screencap (optional, can be nullptr if screencap not needed).\n @param gamepad_type Type of virtual gamepad (MaaGamepadType_Xbox360 or MaaGamepadType_DualShock4).\n @param screencap_method Win32 screencap method to use. Ignored if hWnd is nullptr.\n @return The controller handle, or nullptr on failure.\n\n @note Requires ViGEm Bus Driver to be installed on the system.\n @note For gamepad control, use:\n       - click_key/key_down/key_up: For digital buttons (A, B, X, Y, LB, RB, etc.)\n         See MaaGamepadButton_* constants for available buttons.\n       - touch_down/touch_move/touch_up: For analog inputs (sticks and triggers)\n         - contact 0 (MaaGamepadTouch_LeftStick): Left stick (x: -32768~32767, y: -32768~32767)\n         - contact 1 (MaaGamepadTouch_RightStick): Right stick (x: -32768~32767, y: -32768~32767)\n         - contact 2 (MaaGamepadTouch_LeftTrigger): Left trigger (pressure: 0~255, x/y ignored)\n         - contact 3 (MaaGamepadTouch_RightTrigger): Right trigger (pressure: 0~255, x/y ignored)\n @note click and swipe are not directly supported for gamepad.\n @note input_text, start_app, stop_app, scroll are not supported.\n @see MaaGamepadButton, MaaGamepadTouch, MaaGamepadType"]
-    pub fn MaaGamepadControllerCreate(
-        hWnd: *mut ::std::os::raw::c_void,
-        gamepad_type: MaaGamepadType,
-        screencap_method: MaaWin32ScreencapMethod,
     ) -> *mut MaaController;
 }
 unsafe extern "C" {
@@ -964,7 +1022,7 @@ unsafe extern "C" {
     pub fn MaaControllerPostScreencap(ctrl: *mut MaaController) -> MaaCtrlId;
 }
 unsafe extern "C" {
-    #[doc = " @brief Post a scroll action to the controller.\n\n @param ctrl The controller handle.\n @param dx The horizontal scroll delta. Positive values scroll right, negative values scroll left.\n @param dy The vertical scroll delta. Positive values scroll up, negative values scroll down.\n @return The control id of the scroll action.\n\n @note Scroll is supported by Win32 controllers and custom controllers that implement scroll.\n @note If the controller does not support scroll, the action will fail. Use MaaControllerStatus or\n MaaControllerWait to check the result.\n @note The dx/dy values are sent directly as scroll increments. Using multiples of 120 (WHEEL_DELTA) is\n recommended for best compatibility."]
+    #[doc = " @brief Post a scroll action to the controller.\n\n @param ctrl The controller handle.\n @param dx The horizontal scroll delta. Positive values scroll right, negative values scroll left.\n @param dy The vertical scroll delta. Positive values scroll up, negative values scroll down.\n @return The control id of the scroll action.\n\n @note Scroll is supported by Win32, macOS, Browser and custom controllers that implement scroll.\n @note If the controller does not support scroll, the action will fail. Use MaaControllerStatus or\n MaaControllerWait to check the result.\n @note The dx/dy values are sent directly as scroll increments. Using multiples of 120 (WHEEL_DELTA) is\n recommended for best compatibility."]
     pub fn MaaControllerPostScroll(ctrl: *mut MaaController, dx: i32, dy: i32) -> MaaCtrlId;
 }
 unsafe extern "C" {
@@ -1672,6 +1730,26 @@ pub struct MaaToolkitAdbDeviceList {
 }
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
+pub struct MaaToolkitBrowserPage {
+    _unused: [u8; 0],
+}
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct MaaToolkitBrowserPageList {
+    _unused: [u8; 0],
+}
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct MaaToolkitHarmonyOSDevice {
+    _unused: [u8; 0],
+}
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct MaaToolkitHarmonyOSDeviceList {
+    _unused: [u8; 0],
+}
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
 pub struct MaaToolkitDesktopWindow {
     _unused: [u8; 0],
 }
@@ -1756,6 +1834,103 @@ unsafe extern "C" {
 unsafe extern "C" {
     pub fn MaaToolkitAdbDeviceGetConfig(
         device: *const MaaToolkitAdbDevice,
+    ) -> *const ::std::os::raw::c_char;
+}
+unsafe extern "C" {
+    pub fn MaaToolkitBrowserPageListCreate() -> *mut MaaToolkitBrowserPageList;
+}
+unsafe extern "C" {
+    pub fn MaaToolkitBrowserPageListDestroy(list: *mut MaaToolkitBrowserPageList);
+}
+unsafe extern "C" {
+    #[doc = " Replace the list with HTTP(S) tabs from Attach (NULL by default) or Endpoint. May prompt for browser approval."]
+    pub fn MaaToolkitBrowserPageFindAll(
+        connection: *const MaaBrowserConnection,
+        list: *mut MaaToolkitBrowserPageList,
+    ) -> MaaBool;
+}
+unsafe extern "C" {
+    pub fn MaaToolkitBrowserPageListSize(list: *const MaaToolkitBrowserPageList) -> MaaSize;
+}
+unsafe extern "C" {
+    #[doc = " Pages and their strings remain valid until the next FindAll or destruction of the list."]
+    pub fn MaaToolkitBrowserPageListAt(
+        list: *const MaaToolkitBrowserPageList,
+        index: MaaSize,
+    ) -> *const MaaToolkitBrowserPage;
+}
+unsafe extern "C" {
+    pub fn MaaToolkitBrowserPageGetTargetId(
+        page: *const MaaToolkitBrowserPage,
+    ) -> *const ::std::os::raw::c_char;
+}
+unsafe extern "C" {
+    pub fn MaaToolkitBrowserPageGetTitle(
+        page: *const MaaToolkitBrowserPage,
+    ) -> *const ::std::os::raw::c_char;
+}
+unsafe extern "C" {
+    pub fn MaaToolkitBrowserPageGetUrl(
+        page: *const MaaToolkitBrowserPage,
+    ) -> *const ::std::os::raw::c_char;
+}
+unsafe extern "C" {
+    #[doc = " @brief Create an empty HarmonyOS device list.\n\n @return The list handle, or NULL on allocation failure."]
+    pub fn MaaToolkitHarmonyOSDeviceListCreate() -> *mut MaaToolkitHarmonyOSDeviceList;
+}
+unsafe extern "C" {
+    pub fn MaaToolkitHarmonyOSDeviceListDestroy(handle: *mut MaaToolkitHarmonyOSDeviceList);
+}
+unsafe extern "C" {
+    #[doc = " @brief Search the local machine for hdc executables and enumerate online devices.\n\n Returns false when no usable hdc executable was found or the target listing\n failed; returns true with an empty list when hdc works but no device is online.\n The list is cleared before enumerating, so a handle can be reused safely.\n\n @param buffer  The list to fill."]
+    pub fn MaaToolkitHarmonyOSDeviceFind(buffer: *mut MaaToolkitHarmonyOSDeviceList) -> MaaBool;
+}
+unsafe extern "C" {
+    #[doc = " @brief Enumerate online devices using the given hdc executable.\n\n @param hdc_path  Path to the hdc executable; must exist.\n @param buffer    The list to fill."]
+    pub fn MaaToolkitHarmonyOSDeviceFindSpecified(
+        hdc_path: *const ::std::os::raw::c_char,
+        buffer: *mut MaaToolkitHarmonyOSDeviceList,
+    ) -> MaaBool;
+}
+unsafe extern "C" {
+    pub fn MaaToolkitHarmonyOSDeviceListSize(list: *const MaaToolkitHarmonyOSDeviceList)
+    -> MaaSize;
+}
+unsafe extern "C" {
+    pub fn MaaToolkitHarmonyOSDeviceListAt(
+        list: *const MaaToolkitHarmonyOSDeviceList,
+        index: MaaSize,
+    ) -> *const MaaToolkitHarmonyOSDevice;
+}
+unsafe extern "C" {
+    #[doc = " @brief Read a discovered device's display name (\"<model> (<serial>)\" or the\n        bare serial when the model query failed).\n\n The returned string is borrowed from the list: it is valid only until the\n next Find/FindSpecified call on that same list (which clears and rebuilds\n its device buffers) or until the list is destroyed, whichever comes first.\n The caller must not free it. The same lifetime applies to DeviceListAt, to\n the other entries and to GetHdcPath / GetHdcSerial / GetConfig."]
+    pub fn MaaToolkitHarmonyOSDeviceGetName(
+        device: *const MaaToolkitHarmonyOSDevice,
+    ) -> *const ::std::os::raw::c_char;
+}
+unsafe extern "C" {
+    pub fn MaaToolkitHarmonyOSDeviceGetHdcPath(
+        device: *const MaaToolkitHarmonyOSDevice,
+    ) -> *const ::std::os::raw::c_char;
+}
+unsafe extern "C" {
+    pub fn MaaToolkitHarmonyOSDeviceGetHdcSerial(
+        device: *const MaaToolkitHarmonyOSDevice,
+    ) -> *const ::std::os::raw::c_char;
+}
+unsafe extern "C" {
+    pub fn MaaToolkitHarmonyOSDeviceGetScreencapMethods(
+        device: *const MaaToolkitHarmonyOSDevice,
+    ) -> MaaHarmonyOSScreencapMethod;
+}
+unsafe extern "C" {
+    pub fn MaaToolkitHarmonyOSDeviceGetInputMethods(
+        device: *const MaaToolkitHarmonyOSDevice,
+    ) -> MaaHarmonyOSInputMethod;
+}
+unsafe extern "C" {
+    pub fn MaaToolkitHarmonyOSDeviceGetConfig(
+        device: *const MaaToolkitHarmonyOSDevice,
     ) -> *const ::std::os::raw::c_char;
 }
 pub type MaaToolkitIOSDeviceCancelCallback =
