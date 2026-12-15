@@ -2326,6 +2326,34 @@ fn test_list_buffers() {
 }
 
 #[test]
+fn browser_controller_modes() {
+    use maa_framework::{
+        BrowserConnection, BrowserInputMethod, controller::Controller, toolkit::Toolkit,
+    };
+    init_test_env().unwrap();
+    let mut launch = BrowserConnection::Launch {
+        url: "https://example.org".into(),
+        executable: None,
+        user_data_dir: None,
+        headless: true,
+        width: Some(1024),
+        height: Some(768),
+    };
+    assert!(Toolkit::find_browser_pages(&launch).is_err());
+    assert!(Controller::new_browser("tab", &launch, Default::default()).is_err());
+    assert!(
+        Controller::new_browser("", &BrowserConnection::default(), Default::default()).is_err()
+    );
+    let browser = Controller::new_browser("", &launch, BrowserInputMethod::Touch).unwrap();
+    assert!(!browser.connected());
+    if let BrowserConnection::Launch { height, .. } = &mut launch {
+        *height = None;
+    }
+    assert!(Controller::new_browser("", &launch, Default::default()).is_err());
+    assert!(Toolkit::find_harmonyos_devices(Some("/nonexistent/hdc")).is_err());
+}
+
+#[test]
 fn harmonyos_controller_builder() {
     use maa_framework::controller::HarmonyOSControllerBuilder;
     use maa_framework::{HarmonyOSInputMethod, HarmonyOSScreencapMethod};

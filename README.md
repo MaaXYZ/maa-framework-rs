@@ -90,6 +90,8 @@ or newer. Grant Accessibility permission for Gesture input and separate Screen
 Recording permission for ScreenCaptureKit (macOS 14 or newer). Only contact 0
 is supported.
 
+MaaFramework v6.1.0-rc.1 adds `Toolkit::find_harmonyos_devices(None)` and browser support. For Attach and Endpoint, select a `target_id` from `Toolkit::find_browser_pages` and pass the same `BrowserConnection` to `Controller::new_browser`. Launch takes an empty target ID.
+
 ### 4. Build & Run
 
 ```bash

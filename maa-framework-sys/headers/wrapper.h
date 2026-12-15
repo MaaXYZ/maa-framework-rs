@@ -22,6 +22,8 @@
 
 // Toolkit
 #include <MaaToolkit/AdbDevice/MaaToolkitAdbDevice.h>
+#include <MaaToolkit/BrowserPage/MaaToolkitBrowserPage.h>
+#include <MaaToolkit/HarmonyOSDevice/MaaToolkitHarmonyOSDevice.h>
 #include <MaaToolkit/IOSDevice/MaaToolkitIOSDevice.h>
 #include <MaaToolkit/DesktopWindow/MaaToolkitDesktopWindow.h>
 #include <MaaToolkit/Config/MaaToolkitConfig.h>

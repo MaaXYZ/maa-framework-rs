@@ -22,6 +22,24 @@ fn harmonyos_validates_json_before_loading_native_symbols() {
 
 #[test]
 fn optional_controllers_report_an_unloaded_runtime() {
+    use maa_framework::{BrowserConnection, toolkit::Toolkit};
+    let attach = BrowserConnection::default();
+    assert!(matches!(
+        Controller::new_browser("tab", &attach, Default::default()),
+        Err(MaaError::InvalidArgument(_))
+    ));
+    assert!(matches!(
+        Toolkit::find_browser_pages(&attach),
+        Err(MaaError::InvalidArgument(_))
+    ));
+    assert!(matches!(
+        Toolkit::find_harmonyos_devices(None),
+        Err(MaaError::InvalidArgument(_))
+    ));
+    assert!(matches!(
+        Toolkit::find_harmonyos_devices(Some("bad\0path")),
+        Err(MaaError::NulError(_))
+    ));
     assert!(matches!(
         Controller::new_harmonyos("hdc", "", Default::default(), Default::default(), "{}", ""),
         Err(MaaError::InvalidArgument(_))

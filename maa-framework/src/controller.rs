@@ -48,7 +48,96 @@ impl std::fmt::Debug for Controller {
     }
 }
 
+impl common::BrowserConnection {
+    // Native calls borrow all strings only until they return.
+    pub(crate) fn with_raw<T>(
+        &self,
+        call: impl FnOnce(&sys::MaaBrowserConnection) -> MaaResult<T>,
+    ) -> MaaResult<T> {
+        use std::ptr::null;
+        let mut raw = sys::MaaBrowserConnection {
+            mode: sys::MaaBrowserConnectionModeEnum_MaaBrowserConnectionMode_Attach as i32,
+            user_data_dir: null(),
+            endpoint: null(),
+            url: null(),
+            executable: null(),
+            headless: 0,
+            width: 0,
+            height: 0,
+        };
+        let (dir, exe, address);
+        match self {
+            Self::Attach { user_data_dir } => {
+                dir = user_data_dir.as_deref().map(CString::new).transpose()?;
+                raw.user_data_dir = dir.as_ref().map_or(null(), |s| s.as_ptr());
+            }
+            Self::Endpoint { endpoint } => {
+                address = CString::new(endpoint.as_str())?;
+                raw.mode =
+                    sys::MaaBrowserConnectionModeEnum_MaaBrowserConnectionMode_Endpoint as i32;
+                raw.endpoint = address.as_ptr();
+            }
+            Self::Launch {
+                url,
+                executable,
+                user_data_dir,
+                headless,
+                width,
+                height,
+            } => {
+                match (width, height) {
+                    (Some(w @ 1..=16384), Some(h @ 1..=16384)) => {
+                        raw.width = *w;
+                        raw.height = *h;
+                    }
+                    (None, None) => {}
+                    _ => {
+                        return Err(MaaError::InvalidConfig(
+                            "Browser width and height must both be in 1..=16384".into(),
+                        ));
+                    }
+                }
+                dir = user_data_dir.as_deref().map(CString::new).transpose()?;
+                exe = executable.as_deref().map(CString::new).transpose()?;
+                address = CString::new(url.as_str())?;
+                raw.mode = sys::MaaBrowserConnectionModeEnum_MaaBrowserConnectionMode_Launch as i32;
+                raw.url = address.as_ptr();
+                raw.user_data_dir = dir.as_ref().map_or(null(), |s| s.as_ptr());
+                raw.executable = exe.as_ref().map_or(null(), |s| s.as_ptr());
+                raw.headless = *headless as u8;
+            }
+        }
+        call(&raw)
+    }
+}
+
 impl Controller {
+    /// Use an enumerated target for Attach or Endpoint, and an empty target for Launch.
+    /// Launch opens the URL on connection and closes the owned browser on destruction.
+    pub fn new_browser(
+        target_id: &str,
+        connection: &common::BrowserConnection,
+        input: common::BrowserInputMethod,
+    ) -> MaaResult<Self> {
+        let target = CString::new(target_id)?;
+        if target_id.is_empty() != matches!(connection, common::BrowserConnection::Launch { .. }) {
+            return Err(MaaError::InvalidConfig(
+                "Only Launch takes an empty browser target".into(),
+            ));
+        }
+        connection.with_raw(|raw| {
+            #[cfg(feature = "dynamic")]
+            let create = sys::loaded_library()
+                .and_then(|lib| lib.MaaBrowserControllerCreate.as_ref().ok())
+                .ok_or_else(|| {
+                    MaaError::InvalidArgument("Browser is unavailable in this runtime".into())
+                })?;
+            #[cfg(not(feature = "dynamic"))]
+            let create = sys::MaaBrowserControllerCreate;
+            Self::from_handle(unsafe { create(target.as_ptr(), raw, input as u64) })
+        })
+    }
+
     /// Create a new ADB controller for Android device control.
     ///
     /// # Arguments
