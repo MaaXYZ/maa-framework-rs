@@ -1715,6 +1715,26 @@ fn test_tasker_global_options() {
 }
 
 #[test]
+fn test_tasker_direct_job_results() {
+    init_test_env().unwrap();
+    let tasker = Tasker::new().unwrap();
+    let resource = Resource::new().unwrap();
+    tasker.bind_resource(&resource).unwrap();
+
+    let mut image = maa_framework::buffer::MaaImageBuffer::new().unwrap();
+    image.set(&[0; 32 * 24 * 3], 32, 24).unwrap();
+    let recognition = tasker.post_recognition("DirectHit", "{}", &image).unwrap();
+    let hit = recognition.get(true).unwrap().unwrap();
+    assert!(hit.hit);
+
+    let action = tasker
+        .post_action("DoNothing", "{}", &hit.box_rect, "{}")
+        .unwrap();
+    assert!(action.wait().succeeded());
+    assert!(action.get(false).unwrap().unwrap().success);
+}
+
+#[test]
 fn test_tasker_api() {
     println!("\n=== test_tasker_api ===");
 

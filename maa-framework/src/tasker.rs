@@ -886,8 +886,9 @@ impl Tasker {
         });
 
         let inner = self.inner.clone();
-        let get_fn = move |reco_id: common::MaaId| -> MaaResult<Option<common::RecognitionDetail>> {
-            Tasker::fetch_recognition_detail(inner.handle.as_ptr(), reco_id)
+        let get_fn = move |task_id: common::MaaId| -> MaaResult<Option<common::RecognitionDetail>> {
+            Ok(Self::fetch_task_detail(inner.handle.as_ptr(), task_id)?
+                .and_then(|mut task| task.nodes.pop().flatten()?.recognition))
         };
 
         // Prepare override function for TaskJob
@@ -951,8 +952,9 @@ impl Tasker {
         });
 
         let inner = self.inner.clone();
-        let get_fn = move |act_id: common::MaaId| -> MaaResult<Option<common::ActionDetail>> {
-            Tasker::fetch_action_detail(inner.handle.as_ptr(), act_id)
+        let get_fn = move |task_id: common::MaaId| -> MaaResult<Option<common::ActionDetail>> {
+            Ok(Self::fetch_task_detail(inner.handle.as_ptr(), task_id)?
+                .and_then(|mut task| task.nodes.pop().flatten()?.action))
         };
 
         // Prepare override function for TaskJob
